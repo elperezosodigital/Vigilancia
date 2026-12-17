@@ -1,0 +1,176 @@
+name: Prueba
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prueba-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    name: Server (Frigate y Docker)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: docker-compose.yml válido
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+
+      - name: config.yml válido para Frigate 0.18
+        run: |
+          image=$(docker compose config --images | grep frigate)
+          tmp=$(mktemp -d)
+          cp config/config.yml "$tmp/config.yml"
+          docker run --rm --entrypoint python3 -w /opt/frigate \
+            -v "$tmp:/config" \
+            -e FRIGATE_HIK_USER=prueba -e FRIGATE_HIK_PASS=prueba \
+            -e FRIGATE_WYZE_RTSP_USER=prueba -e FRIGATE_WYZE_RTSP_PASS=prueba \
+            -e FRIGATE_EUFY_USER=prueba -e FRIGATE_EUFY_PASS=prueba \
+            "$image" -u -m frigate --validate-config
+
+  server-arranque:
+    name: Server (arranque real de Frigate y los puentes)
+    needs: server
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Levantar todo con claves de prueba
+        run: |
+          cp .env.example .env
+          sed -i 's/^FRIGATE_\(.*\)=$/FRIGATE_\1=prueba/' .env
+          mkdir -p media wyze-bridge eufy-bridge
+          docker compose pull --quiet
+          docker compose up -d
+      - name: Frigate responde
+        run: |
+          for i in $(seq 1 60); do
+            if docker compose exec -T frigate curl -sf http://127.0.0.1:5000/api/version; then
+              echo; echo "Frigate arrancó"; exit 0
+            fi
+            sleep 5
+          done
+          docker compose logs frigate | tail -n 80
+          exit 1
+      - name: Interfaz con clave en el puerto 8971
+        run: |
+          code=$(curl -sk -o /dev/null -w '%{http_code}' https://127.0.0.1:8971/api/config)
+          echo "Sin clave responde $code (tiene que pedir clave: 401)"
+          test "$code" = "401"
+      - name: Puentes en marcha
+        run: |
+          sleep 20
+          docker compose ps
+          for s in wyze-bridge eufy-bridge; do
+            state=$(docker inspect -f '{{.State.Status}}' "$s")
+            echo "$s: $state"
+            test "$state" = "running"
+          done
+      - name: Registros
+        if: always()
+        run: docker compose logs --tail 40
+
+  server-windows:
+    name: Server Windows (script de instalación)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Revisión del script con PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
+          $r = Invoke-ScriptAnalyzer -Path .\instalar.ps1 -Severity Error,Warning -ExcludeRule PSAvoidUsingWriteHost
+          $r | Format-Table -AutoSize | Out-String | Write-Host
+          if ($r | Where-Object Severity -eq 'Error') { exit 1 }
+      - name: Script en Windows PowerShell 5.1 (el que trae Windows)
+        shell: powershell
+        run: .\instalar.ps1 -SoloRevisar
+      - name: Script en PowerShell 7
+        shell: pwsh
+        run: |
+          Remove-Item .env -ErrorAction SilentlyContinue
+          .\instalar.ps1 -SoloRevisar
+
+  app-js:
+    name: App (tipos y paquete JS)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - name: Revisión de tipos
+        run: npx tsc --noEmit
+      - name: Paquete para iOS y Android
+        run: npx expo export --platform ios --platform android --output-dir dist
+
+  android:
+    name: App Android (APK)
+    needs: app-js
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci
+      - run: npx expo prebuild --platform android --no-install
+      - name: Compilar APK
+        working-directory: app/android
+        run: ./gradlew assembleRelease --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vigilancia-android-apk
+          path: app/android/app/build/outputs/apk/release/*.apk
+          retention-days: 14
+
+  ios:
+    name: App iPhone y iPad (simulador)
+    needs: app-js
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npx expo prebuild --platform ios
+      - name: Compilar para el simulador (sin firmar)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -workspace ios/Vigilancia.xcworkspace \
+            -scheme Vigilancia \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            build | tail -n 40

@@ -1,0 +1,111 @@
+﻿<#
+.SYNOPSIS
+  Instala o actualiza el cuarto de vigilancia en el server Windows.
+
+.DESCRIPTION
+  Revisa que esté Docker Desktop, crea el .env si falta, valida la configuración,
+  descarga las imágenes y levanta Frigate, Wyze Bridge y Eufy Bridge.
+  La primera vez muestra la clave del usuario admin de Frigate.
+
+.PARAMETER SoloRevisar
+  Solo valida los archivos, sin descargar ni levantar nada (lo usa la prueba de GitHub).
+
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File .\instalar.ps1
+#>
+[CmdletBinding()]
+param(
+    [switch]$SoloRevisar
+)
+
+$ErrorActionPreference = 'Stop'
+Set-Location -Path $PSScriptRoot
+
+function Write-Paso([string]$Texto) {
+    Write-Host ""
+    Write-Host "==> $Texto" -ForegroundColor Cyan
+}
+
+function Stop-ConError([string]$Texto) {
+    Write-Host ""
+    Write-Host "ERROR: $Texto" -ForegroundColor Red
+    exit 1
+}
+
+Write-Paso 'Revisando Docker'
+if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+    Stop-ConError 'No encuentro Docker. Instalá Docker Desktop y volvé a correr este script.'
+}
+docker compose version | Out-Host
+if ($LASTEXITCODE -ne 0) { Stop-ConError 'Docker Compose no responde.' }
+
+Write-Paso 'Revisando el archivo .env'
+if (-not (Test-Path '.env')) {
+    Copy-Item '.env.example' '.env'
+    if ($SoloRevisar) {
+        Write-Host 'Se creó .env desde .env.example para la revisión.'
+    } else {
+        Write-Host 'Creé el archivo .env. Completalo con tus claves y volvé a correr el script.' -ForegroundColor Yellow
+        notepad .env
+        exit 0
+    }
+}
+
+$faltan = @()
+foreach ($linea in Get-Content '.env') {
+    if ($linea -match '^(WYZE_EMAIL|WYZE_API_ID|WYZE_API_KEY|EUFY_EMAIL|EUFY_PASSWORD)=\s*$') {
+        $faltan += $Matches[1]
+    }
+}
+if ($faltan.Count -gt 0) {
+    $msg = "Faltan datos en .env: $($faltan -join ', ')"
+    if ($SoloRevisar) { Write-Host $msg -ForegroundColor Yellow } else { Stop-ConError $msg }
+}
+
+Write-Paso 'Validando docker-compose.yml'
+docker compose config --quiet
+if ($LASTEXITCODE -ne 0) { Stop-ConError 'docker-compose.yml tiene un error.' }
+
+Write-Paso 'Validando config\config.yml'
+$config = Get-Content 'config\config.yml' -Raw
+if ($config -match '100\.64\.0\.10' -and -not $SoloRevisar) {
+    Write-Host 'Ojo: config.yml todavía tiene la IP de ejemplo 100.64.0.10. Poné la IP de Tailscale del server.' -ForegroundColor Yellow
+}
+foreach ($carpeta in @('media', 'wyze-bridge', 'eufy-bridge')) {
+    if (-not (Test-Path $carpeta)) { New-Item -ItemType Directory -Path $carpeta | Out-Null }
+}
+
+if ($SoloRevisar) {
+    Write-Paso 'Revisión terminada sin errores'
+    exit 0
+}
+
+Write-Paso 'Descargando imágenes'
+docker compose pull
+if ($LASTEXITCODE -ne 0) { Stop-ConError 'No se pudieron descargar las imágenes. Revisá internet y que Docker Desktop esté abierto.' }
+
+Write-Paso 'Levantando el cuarto de vigilancia'
+docker compose up -d
+if ($LASTEXITCODE -ne 0) { Stop-ConError 'No se pudo levantar. Mirá: docker compose logs' }
+
+Write-Paso 'Esperando a Frigate'
+$listo = $false
+for ($i = 0; $i -lt 60; $i++) {
+    docker compose exec -T frigate curl -sf http://127.0.0.1:5000/api/version 2>$null | Out-Null
+    if ($LASTEXITCODE -eq 0) { $listo = $true; break }
+    Start-Sleep -Seconds 5
+}
+if (-not $listo) { Stop-ConError 'Frigate no arrancó en 5 minutos. Mirá: docker compose logs frigate' }
+
+$clave = docker compose logs frigate 2>$null | Select-String -Context 0, 4 'default user'
+if ($clave) {
+    Write-Paso 'Usuario admin creado (anotá la clave, se muestra una sola vez)'
+    $clave | Out-Host
+}
+
+Write-Paso 'Listo'
+Write-Host 'Frigate:            https://localhost:8971'
+Write-Host 'Panel Wyze Bridge:  http://localhost:5080'
+Write-Host 'Panel Eufy (series): http://localhost:1984'
+Write-Host ''
+Write-Host 'Para entrar desde la app, corré una vez:  tailscale serve --bg https+insecure://localhost:8971'

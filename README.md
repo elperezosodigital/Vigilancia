@@ -26,6 +26,8 @@ Qué hay en el repo:
 | `.env.example` | Plantilla de claves (se copia a `.env`, que nunca se sube) |
 | `config/config.yml` | Cámaras, grupos por locación, grabación y detección |
 | `app/` | App propia (Expo / React Native) para iPhone, iPad y Android |
+| `instalar.ps1` | Instala o actualiza todo en el server Windows |
+| `.github/workflows/prueba.yml` | Prueba automática en GitHub en cada cambio |
 | `tools/eufy-login.mjs` | Para poner el código de verificación de Eufy la primera vez |
 
 Todo es gratis salvo una cosa que no depende de nosotros: para TestFlight Apple exige la cuenta de Apple Developer (US$99 al año). Android no necesita nada pago si se instala el APK directo.
@@ -93,14 +95,13 @@ Después abrí `config\config.yml` y:
 
 Si querés guardar las grabaciones en otro disco, cambiá en `docker-compose.yml` la línea `./media:/media/frigate` por, por ejemplo, `D:/Vigilancia/media:/media/frigate`.
 
-Arrancá todo:
+Arrancá todo con el script, que revisa la configuración, descarga, levanta y te muestra la clave del usuario `admin` la primera vez (solo se muestra esa vez):
 
 ```powershell
-docker compose up -d
-docker compose logs frigate | Select-String -Context 0,4 "default user"
+powershell -ExecutionPolicy Bypass -File .\instalar.ps1
 ```
 
-Ahí aparece la clave del usuario `admin`, creada la primera vez (solo se muestra esa vez). Entrá a https://localhost:8971, cambiala, y en **Settings > Users** creá usuarios con rol *viewer* para quien solo mire.
+El mismo script sirve para actualizar después de cambiar la configuración. Entrá a https://localhost:8971, cambiala, y en **Settings > Users** creá usuarios con rol *viewer* para quien solo mire.
 
 Dejá la interfaz con dirección y certificado válidos dentro de Tailscale:
 
@@ -204,7 +205,17 @@ npm install
 npx expo run:ios       # o: npx expo run:android
 ```
 
-## 6. Mantenimiento
+## 6. Prueba automática
+
+Cada cambio que se sube a GitHub corre la prueba (pestaña *Actions* del repo):
+
+- **Server**: valida `docker-compose.yml` y `config.yml` con el mismo Frigate 0.18, y levanta Frigate, Wyze Bridge y Eufy Bridge de verdad para ver que arrancan y que la interfaz pide clave.
+- **Server Windows**: corre `instalar.ps1` en Windows (PowerShell 5.1 y 7) y lo revisa con PSScriptAnalyzer. Los runners Windows de GitHub no pueden correr los contenedores Linux, así que el arranque real se prueba en Linux, que es lo mismo que Docker Desktop corre por dentro.
+- **App**: tipos, paquete para iOS y Android, el APK de Android (queda para bajar en la prueba) y la app de iPhone y iPad compilada para el simulador.
+
+Lo que la prueba no cubre son las cámaras reales y las cuentas de Wyze y Eufy: eso solo se ve en el server.
+
+## 7. Mantenimiento
 
 - Actualizar Frigate: cambiar la versión de la imagen en `docker-compose.yml` y `docker compose pull && docker compose up -d`. Leer antes las notas de la versión nueva.
 - Ver el estado: https://localhost:8971 > System.
