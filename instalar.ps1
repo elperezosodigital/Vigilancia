@@ -18,7 +18,10 @@ param(
     [switch]$SoloRevisar
 )
 
-$ErrorActionPreference = 'Stop'
+# 'Continue' y no 'Stop': en Windows PowerShell 5.1, cualquier texto que un programa
+# (wsl, winget, git, docker) escriba en stderr corta el script aunque haya salido bien.
+# Por eso se revisa $LASTEXITCODE después de cada comando.
+$ErrorActionPreference = 'Continue'
 Set-Location -Path $PSScriptRoot
 
 function Write-Paso([string]$Texto) {

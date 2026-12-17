@@ -15,7 +15,10 @@ param(
     [string]$Carpeta = 'C:\Vigilancia'
 )
 
-$ErrorActionPreference = 'Stop'
+# 'Continue' y no 'Stop': en Windows PowerShell 5.1, cualquier texto que un programa
+# (wsl, winget, git, docker) escriba en stderr corta el script aunque haya salido bien.
+# Por eso se revisa $LASTEXITCODE después de cada comando.
+$ErrorActionPreference = 'Continue'
 
 function Write-Paso([string]$Texto) {
     Write-Host ""
@@ -53,7 +56,9 @@ Write-Paso 'WSL 2 (lo necesita Docker Desktop)'
 $reiniciar = $false
 & wsl.exe --status *> $null
 if ($LASTEXITCODE -ne 0) {
+    Write-Host 'Instalando WSL 2...'
     & wsl.exe --install --no-distribution
+    if ($LASTEXITCODE -ne 0) { throw "No se pudo instalar WSL (devolvió $LASTEXITCODE)." }
     $reiniciar = $true
 } else {
     Write-Host 'WSL ya está listo.'
