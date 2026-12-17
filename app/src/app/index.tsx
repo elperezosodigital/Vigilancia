@@ -149,18 +149,25 @@ export default function Mosaic() {
               onPress={() => router.push({ pathname: '/camara/[name]', params: { name: item.name } })}
             >
               <View style={styles.tile}>
-                <Image
-                  style={styles.image}
-                  resizeMode="cover"
-                  fadeDuration={0}
-                  source={{
-                    uri: snapshotUrl(session, item.name, imgHeight, stamp),
-                    headers: authHeaders(session),
-                    cache: 'reload',
-                  }}
-                />
+                {item.liveOnly ? (
+                  <View style={[styles.image, styles.sleepy]}>
+                    <Text style={styles.sleepyIcon}>☀︎</Text>
+                    <Text style={styles.sleepyText}>Cámara solar · tocá para ver en vivo</Text>
+                  </View>
+                ) : (
+                  <Image
+                    style={styles.image}
+                    resizeMode="cover"
+                    fadeDuration={0}
+                    source={{
+                      uri: snapshotUrl(session, item.name, imgHeight, stamp),
+                      headers: authHeaders(session),
+                      cache: 'reload',
+                    }}
+                  />
+                )}
                 <View style={styles.caption}>
-                  <View style={styles.dot} />
+                  <View style={[styles.dot, item.liveOnly && styles.dotSleepy]} />
                   <Text style={styles.captionText} numberOfLines={1}>
                     {item.label}
                   </Text>
@@ -211,6 +218,10 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.55)',
   },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.accent },
+  dotSleepy: { backgroundColor: colors.solar },
+  sleepy: { alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 12, paddingBottom: 18 },
+  sleepyIcon: { color: colors.solar, fontSize: 28 },
+  sleepyText: { color: colors.muted, fontSize: 12, textAlign: 'center' },
   captionText: { color: colors.text, fontSize: 13, fontWeight: '600', flex: 1 },
   error: { color: colors.text, textAlign: 'center', fontSize: 15, marginBottom: 16 },
   retry: { backgroundColor: colors.panel, borderRadius: 10, paddingHorizontal: 18, paddingVertical: 10 },

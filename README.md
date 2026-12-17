@@ -147,7 +147,9 @@ rtsp://wyze-bridge:8554/nombre-de-la-camara
    rtsp://eufy-bridge:8554/NUMERO-DE-SERIE
    ```
 
-Las Eufy **con corriente** graban todo el tiempo como cualquier cámara. Las **de batería** no aguantan transmitir sin parar: el bridge las apaga a los minutos para cuidar la batería y Frigate va a mostrar cortes. Si alguna es de batería, avisame y la dejamos solo para ver en vivo y para las alertas de la propia Eufy.
+Las 2 Eufy son **solares** (batería con panel), así que en `config.yml` van con `enabled: false`: Frigate no las mantiene prendidas ni graba con ellas, porque transmitir todo el día les acaba la batería. En la app aparecen en su grupo con el aviso *Cámara solar*; al tocarlas se ven en vivo, aunque tardan entre 5 y 20 segundos en despertar. Las alertas y grabaciones de movimiento siguen en la app Eufy, como hasta ahora.
+
+Si alguna vez ponés una Eufy con corriente, se carga igual pero sin `enabled: false`, y graba todo el tiempo como las demás.
 
 **Eufy en la misma red que el server**: si alguna tiene RTSP (app Eufy > cámara > Ajustes > Almacenamiento > NAS (RTSP)), se puede conectar directo:
 ```
@@ -163,7 +165,7 @@ docker compose restart frigate
 
 La app está en `app/`. Muestra:
 
-- **Mosaico** de todas las cámaras con pestañas por locación (los mismos grupos de `camera_groups`). En iPad y teléfono acostado entran más columnas.
+- **Mosaico** de todas las cámaras con pestañas por locación (los mismos grupos de `camera_groups`). En iPad y teléfono acostado entran más columnas. Las cámaras solares no se refrescan solas para no gastarles batería.
 - **En vivo**: tocás una cámara y abre el video en tiempo real.
 - **Grabaciones**: alertas, detecciones y la línea de tiempo de Frigate.
 

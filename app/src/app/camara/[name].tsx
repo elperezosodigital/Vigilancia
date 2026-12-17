@@ -16,14 +16,14 @@ export default function LiveCamera() {
   useEffect(() => {
     if (!session || !name) return;
     loadSetup(session)
-      .then((s) => setCamera(s.cameras.find((c) => c.name === name) ?? { name, label: name, liveStream: name }))
-      .catch(() => setCamera({ name, label: name, liveStream: name }));
+      .then((s) => setCamera(s.cameras.find((c) => c.name === name) ?? { name, label: name, liveStream: name, liveOnly: false }))
+      .catch(() => setCamera({ name, label: name, liveStream: name, liveOnly: false }));
   }, [session, name]);
 
   const source = useMemo(
     () =>
       session && camera
-        ? { html: playerHtml(camera.liveStream, session.token), baseUrl: `${session.server}/` }
+        ? { html: playerHtml(camera.liveStream, session.token, camera.liveOnly), baseUrl: `${session.server}/` }
         : null,
     [session, camera],
   );

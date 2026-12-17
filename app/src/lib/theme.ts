@@ -7,4 +7,5 @@ export const colors = {
   muted: '#8B98A8',
   accent: '#3FB68B',
   danger: '#E5484D',
+  solar: '#E9B949',
 };

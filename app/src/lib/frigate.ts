@@ -13,6 +13,7 @@ export type Camera = {
   name: string;
   label: string;
   liveStream: string; // nombre del stream de go2rtc para el video en vivo
+  liveOnly: boolean; // cámara apagada en Frigate (ej. solar): solo video en vivo al tocarla
 };
 
 export type Group = {
@@ -67,6 +68,7 @@ type RawConfig = {
     { enabled?: boolean; friendly_name?: string | null; live?: { streams?: Record<string, string> } }
   >;
   camera_groups?: Record<string, { cameras?: string[] | string; order?: number }>;
+  go2rtc?: { streams?: Record<string, unknown> };
 };
 
 export async function loadSetup(session: Session): Promise<FrigateSetup> {
@@ -78,8 +80,10 @@ export async function loadSetup(session: Session): Promise<FrigateSetup> {
   if (!res.ok) throw new Error(`El server respondió ${res.status}`);
   const config = (await res.json()) as RawConfig;
 
+  const streamNames = new Set(Object.keys(config.go2rtc?.streams ?? {}));
   const cameras: Camera[] = Object.entries(config.cameras ?? {})
-    .filter(([, c]) => c.enabled !== false)
+    // Las apagadas solo se muestran si tienen stream en go2rtc para verlas en vivo.
+    .filter(([name, c]) => c.enabled !== false || streamNames.has(name))
     .map(([name, c]) => {
       const streams = Object.values(c.live?.streams ?? {});
       return {
@@ -87,6 +91,7 @@ export async function loadSetup(session: Session): Promise<FrigateSetup> {
         label: c.friendly_name || prettyName(name),
         // La primera es la de alta calidad; si no hay, go2rtc usa el nombre de la cámara.
         liveStream: streams[0] ?? name,
+        liveOnly: c.enabled === false,
       };
     })
     .sort((a, b) => a.label.localeCompare(b.label));
