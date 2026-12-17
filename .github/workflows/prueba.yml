@@ -115,7 +115,9 @@ jobs:
         shell: pwsh
         run: |
           Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
-          $r = Invoke-ScriptAnalyzer -Path .\instalar.ps1 -Severity Error,Warning -ExcludeRule PSAvoidUsingWriteHost
+          $r = @('.\instalar.ps1', '.\preparar-server.ps1') | ForEach-Object {
+            Invoke-ScriptAnalyzer -Path $_ -Severity Error,Warning -ExcludeRule PSAvoidUsingWriteHost
+          }
           $r | Format-Table -AutoSize | Out-String | Write-Host
           if ($r | Where-Object Severity -eq 'Error') { exit 1 }
       - name: Script en Windows PowerShell 5.1 (el que trae Windows)

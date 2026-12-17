@@ -36,7 +36,7 @@ Todo es gratis salvo una cosa que no depende de nosotros: para TestFlight Apple 
 
 Lo que falta depende de cosas que solo vos tenés:
 
-- [ ] **Server Windows:** instalar Docker Desktop, Git y Tailscale, clonar el repo y correr `instalar.ps1` (secciones 1 y 3).
+- [ ] **Server Windows:** correr `preparar-server.ps1` (instala todo y baja el repo) y después `instalar.ps1` (secciones 1 y 3).
 - [ ] **Claves en `.env`:** cuenta Wyze con API ID y API Key, cuenta Eufy aparte con las 2 solares compartidas, usuario y clave del DVR Hikvision.
 - [ ] **Cámaras reales en `config.yml`:** cambiar las de ejemplo por las tuyas, con sus IP, canales, nombres del Wyze Bridge y números de serie de las Eufy (sección 4).
 - [ ] **IP de Tailscale del server** en `config.yml` (reemplaza `100.64.0.10`).
@@ -49,8 +49,15 @@ Lo que falta depende de cosas que solo vos tenés:
 
 ## 1. Preparar el server Windows (una sola vez)
 
-1. Instalá **Docker Desktop** (con WSL 2) y dejalo configurado para que arranque con Windows (Settings > General > *Start Docker Desktop when you sign in*).
-2. Instalá **Git** y **Tailscale**. Entrá a Tailscale con tu cuenta.
+1. En el server, abrí **PowerShell como administrador** (clic derecho en Inicio > Terminal (Administrador)) y pegá:
+   ```powershell
+   cd $env:TEMP
+   Invoke-WebRequest https://raw.githubusercontent.com/elperezosodigital/Vigilancia/main/preparar-server.ps1 -OutFile preparar-server.ps1
+   powershell -ExecutionPolicy Bypass -File .\preparar-server.ps1
+   ```
+   Instala WSL 2, Docker Desktop, Git y Tailscale, y baja el repo a `C:\Vigilancia`. Si dice que hay que reiniciar, reiniciá y corré la última línea de nuevo.
+2. Abrí **Docker Desktop** una vez, aceptá los términos y en Settings > General marcá *Start Docker Desktop when you sign in*.
+3. Abrí **Tailscale** y entrá con tu cuenta.
 3. En la consola de Tailscale (login.tailscale.com > DNS) activá **MagicDNS** y **HTTPS Certificates**.
 4. Anotá la IP de Tailscale del server (empieza con `100.`). La vas a usar en el paso 3.
 
@@ -83,12 +90,10 @@ En el server Windows, en el ícono de Tailscale, dejá marcado *Use Tailscale su
 
 ## 3. Instalar el programa
 
-En PowerShell:
+En PowerShell (el repo ya quedó en `C:\Vigilancia` con el paso 1):
 
 ```powershell
-cd C:\
-git clone https://github.com/elperezosodigital/Vigilancia.git
-cd Vigilancia
+cd C:\Vigilancia
 copy .env.example .env
 notepad .env
 ```
