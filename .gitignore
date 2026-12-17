@@ -13,3 +13,6 @@ config/go2rtc_homekit.yml
 
 # Estado del Wyze Bridge (tiene tokens de la cuenta)
 wyze-bridge/
+
+# Sesión del Eufy Bridge
+eufy-bridge/

@@ -1,4 +1,5 @@
-# Cuarto de vigilancia: Frigate (programa central) + Wyze Bridge (para las Wyze sin RTSP).
+# Cuarto de vigilancia: Frigate (programa central) + Wyze Bridge (Wyze sin RTSP)
+# + Eufy Bridge (Eufy por internet, sin equipo en su sitio).
 # Se levanta con:  docker compose up -d
 # Las claves van en el archivo .env (copiar .env.example a .env y completarlo).
 
@@ -39,3 +40,18 @@ services:
       - "5080:5080"             # panel del bridge: lista las cámaras y sus nombres
     # Frigate lo lee por dentro de Docker en rtsp://wyze-bridge:8554/<nombre>,
     # así que no hace falta publicar el 8554 del bridge.
+
+  eufy-bridge:
+    image: ghcr.io/mega-yfue/ha-eufy-sdk-bridge:latest
+    container_name: eufy-bridge
+    restart: unless-stopped
+    environment:
+      - EUFY_EMAIL=${EUFY_EMAIL}
+      - EUFY_PASSWORD=${EUFY_PASSWORD}
+      - EUFY_COUNTRY=${EUFY_COUNTRY}
+    volumes:
+      - ./eufy-bridge:/app/data   # guarda la sesión para no repetir el código de verificación
+    ports:
+      - "127.0.0.1:3000:3000"     # control y verificación (solo desde el server)
+      - "127.0.0.1:1984:1984"     # panel de go2rtc: muestra el número de serie de cada Eufy
+    # Frigate lo lee por dentro de Docker en rtsp://eufy-bridge:8554/<número de serie>.

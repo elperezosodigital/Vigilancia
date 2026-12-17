@@ -3,14 +3,16 @@
 Cuarto de vigilancia propio y gratis: todas las cámaras (Wyze, Eufy y el DVR Hikvision) en un solo programa, agrupadas por locación, con grabación, detección de personas y una app propia para iPhone, iPad y Android.
 
 ```
- Locación A        Locación B         Locación C
- (Wyze, Eufy)      (DVR Hikvision)    (Wyze)
-      │                 │                 │
-      └──── Tailscale (red privada gratis, sin abrir puertos) ────┐
-                                                                   ▼
-                                                   Server Windows (Docker)
-                                                   ├─ Frigate: graba, detecta, mosaico
-                                                   └─ Wyze Bridge: Wyze sin RTSP
+ Locación con DVR     Locaciones con Wyze      Locación con Eufy
+ (Hikvision)          (sin equipo extra)       (sin equipo extra)
+      │                     │                        │
+  Tailscale            nube de Wyze              nube de Eufy
+      └─────────────────────┼────────────────────────┘
+                            ▼
+                 Server Windows (Docker)
+                 ├─ Frigate: graba, detecta, mosaico
+                 ├─ Wyze Bridge: trae las Wyze por internet
+                 └─ Eufy Bridge: trae las Eufy por internet
                                                                    ▲
                                          App Vigilancia (iPhone, iPad, Android)
                                          con Tailscale encendido en el teléfono
@@ -20,10 +22,11 @@ Qué hay en el repo:
 
 | Archivo | Para qué |
 | --- | --- |
-| `docker-compose.yml` | Levanta Frigate 0.18 y Wyze Bridge |
+| `docker-compose.yml` | Levanta Frigate 0.18, Wyze Bridge y Eufy Bridge |
 | `.env.example` | Plantilla de claves (se copia a `.env`, que nunca se sube) |
 | `config/config.yml` | Cámaras, grupos por locación, grabación y detección |
 | `app/` | App propia (Expo / React Native) para iPhone, iPad y Android |
+| `tools/eufy-login.mjs` | Para poner el código de verificación de Eufy la primera vez |
 
 Todo es gratis salvo una cosa que no depende de nosotros: para TestFlight Apple exige la cuenta de Apple Developer (US$99 al año). Android no necesita nada pago si se instala el APK directo.
 
@@ -36,9 +39,20 @@ Todo es gratis salvo una cosa que no depende de nosotros: para TestFlight Apple 
 3. En la consola de Tailscale (login.tailscale.com > DNS) activá **MagicDNS** y **HTTPS Certificates**.
 4. Anotá la IP de Tailscale del server (empieza con `100.`). La vas a usar en el paso 3.
 
-## 2. Unir cada locación a la red privada
+## 2. Unir las locaciones que lo necesitan
 
-El server tiene que poder ver las cámaras de cada sitio. En cada locación que no sea la del server hace falta **un equipo encendido siempre** con Tailscale como *subnet router* (una PC vieja, una Raspberry Pi o un router GL.iNet con Tailscale).
+Qué necesita cada tipo de cámara para llegar al server:
+
+| Cámara | ¿Hace falta un equipo en su sitio? |
+| --- | --- |
+| Wyze por Wyze Bridge | No, llegan por la nube de Wyze |
+| Eufy por Eufy Bridge | No, llegan por la nube de Eufy |
+| DVR Hikvision | Sí, salvo que esté en la misma red que el server |
+| Wyze con RTSP propio | Sí, salvo que esté en la misma red que el server |
+
+Si una Wyze con RTSP está en un sitio sin equipo, se puede pasar por Wyze Bridge igual que las otras.
+
+Para los sitios que sí lo necesitan, hace falta **un equipo encendido siempre** con Tailscale como *subnet router* (una PC vieja, una Raspberry Pi o un router GL.iNet con Tailscale).
 
 En ese equipo:
 
@@ -51,8 +65,6 @@ tailscale up --advertise-routes=192.168.20.0/24
 Importante: cada locación debe usar una red distinta (por ejemplo 192.168.1.x, 192.168.10.x, 192.168.20.x). Si dos sitios usan la misma, hay que cambiar una en su router.
 
 En el server Windows, en el ícono de Tailscale, dejá marcado *Use Tailscale subnets*.
-
-Las Wyze que pasan por Wyze Bridge no necesitan esto: el bridge las alcanza por la nube de Wyze. Las que tienen RTSP propio, las Eufy y el DVR sí.
 
 ## 3. Instalar el programa
 
@@ -70,7 +82,8 @@ Completá en `.env`:
 
 - **Wyze**: correo, clave, y API ID + API Key de https://developer-api-console.wyze.com
 - **Hikvision**: usuario y clave del DVR.
-- **Eufy y Wyze con RTSP**: el usuario y clave de RTSP que pusiste en cada app.
+- **Eufy**: correo y clave de una cuenta Eufy aparte (ver sección 4) y el país de la cuenta.
+- **Wyze con RTSP**: el usuario y clave de RTSP que pusiste en la app.
 
 Después abrí `config\config.yml` y:
 
@@ -119,11 +132,27 @@ rtsp://{FRIGATE_WYZE_RTSP_USER}:{FRIGATE_WYZE_RTSP_PASS}@IP-DE-LA-CAMARA/live
 rtsp://wyze-bridge:8554/nombre-de-la-camara
 ```
 
-**Eufy**: en la app Eufy, cámara > Ajustes > Almacenamiento > NAS (RTSP), activalo y poné usuario y clave. La dirección exacta la muestra la app; normalmente es:
+**Eufy por internet (Eufy Bridge)**: no necesita nada en el sitio de las cámaras.
+
+1. Creá una cuenta Eufy nueva (otro correo) y, desde tu cuenta principal en la app Eufy, compartile las cámaras. Eufy permite una sola sesión por cuenta; si el bridge usa la misma que tu teléfono, se sacan uno al otro.
+2. Poné ese correo y clave en `.env` (`EUFY_EMAIL`, `EUFY_PASSWORD`, `EUFY_COUNTRY`).
+3. La primera vez Eufy manda un código de verificación al correo. Ponelo así:
+   ```powershell
+   docker cp tools\eufy-login.mjs eufy-bridge:/app/eufy-login.mjs
+   docker exec -it -w /app/data eufy-bridge node /app/eufy-login.mjs ws://127.0.0.1:3000/ws
+   ```
+   Si en vez de código pide un captcha, la imagen queda en `eufy-bridge\captcha.png`. Abrila y escribí lo que dice. Cuando muestra `authenticated`, ya está. La sesión queda guardada y no hay que repetirlo.
+4. Abrí http://localhost:1984 en el server: aparece cada Eufy por su número de serie (empieza con `T8`). En `config.yml` va así:
+   ```
+   rtsp://eufy-bridge:8554/NUMERO-DE-SERIE
+   ```
+
+Las Eufy **con corriente** graban todo el tiempo como cualquier cámara. Las **de batería** no aguantan transmitir sin parar: el bridge las apaga a los minutos para cuidar la batería y Frigate va a mostrar cortes. Si alguna es de batería, avisame y la dejamos solo para ver en vivo y para las alertas de la propia Eufy.
+
+**Eufy en la misma red que el server**: si alguna tiene RTSP (app Eufy > cámara > Ajustes > Almacenamiento > NAS (RTSP)), se puede conectar directo:
 ```
 rtsp://{FRIGATE_EUFY_USER}:{FRIGATE_EUFY_PASS}@IP-DE-LA-CAMARA/live0
 ```
-Las Eufy de batería solo transmiten mientras graban un evento; las de corriente transmiten siempre.
 
 Después de cada cambio:
 ```powershell
@@ -178,3 +207,4 @@ npx expo run:ios       # o: npx expo run:android
 - Actualizar Frigate: cambiar la versión de la imagen en `docker-compose.yml` y `docker compose pull && docker compose up -d`. Leer antes las notas de la versión nueva.
 - Ver el estado: https://localhost:8971 > System.
 - Las claves solo viven en `.env` del server. Nunca subirlo al repo.
+- Si abrís la app Eufy con la cuenta del bridge, el bridge pierde la sesión. Usá siempre tu cuenta principal en el teléfono.

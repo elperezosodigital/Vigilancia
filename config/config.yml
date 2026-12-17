@@ -84,9 +84,16 @@ go2rtc:
     casa_cochera:
       - rtsp://wyze-bridge:8554/casa-cochera
 
-    # --- Eufy (activar RTSP en la app: cámara > Ajustes > Almacenamiento > NAS (RTSP)) ---
+    # --- Eufy por internet: pasan por Eufy Bridge. Va el número de serie de la cámara
+    #     (aparece en http://localhost:1984 del server, o en la app Eufy > Ajustes > Acerca de) ---
     finca_porton:
-      - rtsp://{FRIGATE_EUFY_USER}:{FRIGATE_EUFY_PASS}@192.168.20.15/live0
+      - rtsp://eufy-bridge:8554/T8XXXXXXXXXXXXXX
+    finca_patio:
+      - rtsp://eufy-bridge:8554/T8YYYYYYYYYYYYYY
+
+    # --- Eufy en la misma red que el server con RTSP activado (no hace falta el bridge) ---
+    # casa_eufy:
+    #   - rtsp://{FRIGATE_EUFY_USER}:{FRIGATE_EUFY_PASS}@192.168.1.40/live0
 
   # Video en vivo por WebRTC desde la app y desde afuera (Tailscale).
   # Cambiá 100.64.0.10 por la IP de Tailscale del server (empieza con 100.).
@@ -148,6 +155,13 @@ cameras:
           input_args: preset-rtsp-restream
           roles: [record, detect]
 
+  finca_patio:
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/finca_patio
+          input_args: preset-rtsp-restream
+          roles: [record, detect]
+
 # ---------------------------------------------------------------------------
 # Grupos por locación: aparecen como pestañas arriba en la pantalla de Frigate.
 # ---------------------------------------------------------------------------
@@ -160,4 +174,4 @@ camera_groups:
     cameras: [local_entrada, local_caja]
   Finca:
     order: 3
-    cameras: [finca_porton]
+    cameras: [finca_porton, finca_patio]
