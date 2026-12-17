@@ -32,6 +32,19 @@ Qué hay en el repo:
 
 Todo es gratis salvo una cosa que no depende de nosotros: para TestFlight Apple exige la cuenta de Apple Developer (US$99 al año). Android no necesita nada pago si se instala el APK directo.
 
+## Pendientes de Hernán
+
+Lo que falta depende de cosas que solo vos tenés:
+
+- [ ] **Server Windows:** instalar Docker Desktop, Git y Tailscale, clonar el repo y correr `instalar.ps1` (secciones 1 y 3).
+- [ ] **Claves en `.env`:** cuenta Wyze con API ID y API Key, cuenta Eufy aparte con las 2 solares compartidas, usuario y clave del DVR Hikvision.
+- [ ] **Cámaras reales en `config.yml`:** cambiar las de ejemplo por las tuyas, con sus IP, canales, nombres del Wyze Bridge y números de serie de las Eufy (sección 4).
+- [ ] **IP de Tailscale del server** en `config.yml` (reemplaza `100.64.0.10`).
+- [ ] **Código de verificación de Eufy** la primera vez (sección 4).
+- [ ] **DVR Hikvision:** si no está en la misma red que el server, poner en ese sitio un equipo con Tailscale (sección 2).
+- [ ] **TestFlight:** cuenta de Apple Developer y compilar con EAS o Xcode (sección 5). Si usás otro identificador de app, cambiarlo en `app/app.json`.
+- [ ] **Teléfonos:** instalar Tailscale y la app Vigilancia, y entrar con un usuario de Frigate.
+
 ---
 
 ## 1. Preparar el server Windows (una sola vez)
@@ -211,7 +224,7 @@ Cada cambio que se sube a GitHub corre la prueba (pestaña *Actions* del repo):
 
 - **Server**: valida `docker-compose.yml` y `config.yml` con el mismo Frigate 0.18, y levanta Frigate, Wyze Bridge y Eufy Bridge de verdad para ver que arrancan y que la interfaz pide clave.
 - **Server Windows**: corre `instalar.ps1` en Windows (PowerShell 5.1 y 7) y lo revisa con PSScriptAnalyzer. Los runners Windows de GitHub no pueden correr los contenedores Linux, así que el arranque real se prueba en Linux, que es lo mismo que Docker Desktop corre por dentro.
-- **App**: tipos, paquete para iOS y Android, el APK de Android (queda para bajar en la prueba) y la app de iPhone y iPad compilada para el simulador.
+- **App**: tipos, paquete para iOS y Android, el APK de Android y la app de iPhone y iPad compilada para el simulador. El APK queda para bajar 14 días en la prueba (Actions > la prueba > *vigilancia-android-apk*), sirve para probar pero no está firmado con una clave tuya.
 
 Lo que la prueba no cubre son las cámaras reales y las cuentas de Wyze y Eufy: eso solo se ve en el server.
 

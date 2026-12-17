@@ -82,14 +82,18 @@ jobs:
           echo "Sin clave responde $code (tiene que pedir clave: 401)"
           test "$code" = "401"
       - name: Puentes en marcha
+        # Sin cuentas reales no se loguean en Wyze ni en Eufy (no les mandamos claves falsas).
+        # Se prueba que cada programa arranca y lee su configuración.
         run: |
           sleep 20
           docker compose ps
-          for s in wyze-bridge eufy-bridge; do
-            state=$(docker inspect -f '{{.State.Status}}' "$s")
-            echo "$s: $state"
-            test "$state" = "running"
-          done
+          state=$(docker inspect -f '{{.State.Status}}' wyze-bridge)
+          echo "wyze-bridge: $state"
+          test "$state" = "running"
+          docker compose logs wyze-bridge | grep -q 'WebUI server starting'
+          echo "wyze-bridge: panel web levantado"
+          docker compose logs eufy-bridge | grep -q 'EUFY_EMAIL and EUFY_PASSWORD are required'
+          echo "eufy-bridge: arranca y pide la cuenta Eufy (correcto sin .env real)"
       - name: Registros
         if: always()
         run: docker compose logs --tail 40
