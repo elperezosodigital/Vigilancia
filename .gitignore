@@ -1,0 +1,15 @@
+# Claves
+.env
+
+# Grabaciones y datos que genera Frigate
+media/
+config/*.db
+config/*.db-*
+config/backup_*
+config/model_cache/
+config/.exports/
+config/.jwt_secret
+config/go2rtc_homekit.yml
+
+# Estado del Wyze Bridge (tiene tokens de la cuenta)
+wyze-bridge/

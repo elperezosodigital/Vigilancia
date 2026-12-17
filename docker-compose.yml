@@ -1,0 +1,41 @@
+# Cuarto de vigilancia: Frigate (programa central) + Wyze Bridge (para las Wyze sin RTSP).
+# Se levanta con:  docker compose up -d
+# Las claves van en el archivo .env (copiar .env.example a .env y completarlo).
+
+services:
+  frigate:
+    image: ghcr.io/blakeblackshear/frigate:0.18.0
+    container_name: frigate
+    restart: unless-stopped
+    shm_size: "1gb"            # memoria compartida para muchas cámaras; subir si el log lo pide
+    env_file: .env
+    volumes:
+      - ./config:/config        # config.yml y base de datos
+      - ./media:/media/frigate  # grabaciones y capturas (mover a un disco grande si hace falta)
+      - type: tmpfs
+        target: /tmp/cache
+        tmpfs:
+          size: 1000000000
+    ports:
+      - "8971:8971"             # interfaz web con usuario y clave (https)
+      - "8554:8554"             # RTSP re-transmitido (opcional, para otros programas)
+      - "8555:8555/tcp"         # WebRTC (video en vivo con poca demora)
+      - "8555:8555/udp"
+    # Puerto 5000 NO se publica: no pide clave.
+
+  wyze-bridge:
+    image: idisposablegithub365/wyze-bridge:latest
+    container_name: wyze-bridge
+    restart: unless-stopped
+    environment:
+      - WYZE_EMAIL=${WYZE_EMAIL}
+      - WYZE_PASSWORD=${WYZE_PASSWORD}
+      - WYZE_API_ID=${WYZE_API_ID}
+      - WYZE_API_KEY=${WYZE_API_KEY}
+      - WYZE_TOTP_KEY=${WYZE_TOTP_KEY:-}
+    volumes:
+      - ./wyze-bridge:/config
+    ports:
+      - "5080:5080"             # panel del bridge: lista las cámaras y sus nombres
+    # Frigate lo lee por dentro de Docker en rtsp://wyze-bridge:8554/<nombre>,
+    # así que no hace falta publicar el 8554 del bridge.
