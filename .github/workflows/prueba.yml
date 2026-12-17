@@ -18,7 +18,15 @@ jobs:
     name: Server (Frigate y Docker)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Bajar el repo
+        shell: bash
+        working-directory: .
+        # El repo usa formato SHA-256 y actions/checkout no lo soporta, así que se baja con git.
+        run: |
+          git clone -q --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git fetch -q --depth 1 origin "${GITHUB_REF}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='%h %s'
 
       - name: docker-compose.yml válido
         run: |
@@ -42,7 +50,15 @@ jobs:
     needs: server
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Bajar el repo
+        shell: bash
+        working-directory: .
+        # El repo usa formato SHA-256 y actions/checkout no lo soporta, así que se baja con git.
+        run: |
+          git clone -q --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git fetch -q --depth 1 origin "${GITHUB_REF}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='%h %s'
       - name: Levantar todo con claves de prueba
         run: |
           cp .env.example .env
@@ -82,7 +98,15 @@ jobs:
     name: Server Windows (script de instalación)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Bajar el repo
+        shell: bash
+        working-directory: .
+        # El repo usa formato SHA-256 y actions/checkout no lo soporta, así que se baja con git.
+        run: |
+          git clone -q --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git fetch -q --depth 1 origin "${GITHUB_REF}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='%h %s'
       - name: Revisión del script con PSScriptAnalyzer
         shell: pwsh
         run: |
@@ -106,7 +130,15 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
+      - name: Bajar el repo
+        shell: bash
+        working-directory: .
+        # El repo usa formato SHA-256 y actions/checkout no lo soporta, así que se baja con git.
+        run: |
+          git clone -q --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git fetch -q --depth 1 origin "${GITHUB_REF}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='%h %s'
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -126,7 +158,15 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
+      - name: Bajar el repo
+        shell: bash
+        working-directory: .
+        # El repo usa formato SHA-256 y actions/checkout no lo soporta, así que se baja con git.
+        run: |
+          git clone -q --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git fetch -q --depth 1 origin "${GITHUB_REF}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='%h %s'
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -155,7 +195,15 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
+      - name: Bajar el repo
+        shell: bash
+        working-directory: .
+        # El repo usa formato SHA-256 y actions/checkout no lo soporta, así que se baja con git.
+        run: |
+          git clone -q --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git fetch -q --depth 1 origin "${GITHUB_REF}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='%h %s'
       - uses: actions/setup-node@v4
         with:
           node-version: 22
