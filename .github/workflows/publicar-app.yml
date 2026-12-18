@@ -2,8 +2,9 @@ name: Publicar mejoras de la app
 
 # Cuando cambia algo de la app en main, manda la mejora a los teléfonos (EAS Update).
 # Los teléfonos la bajan solos al abrir la app o con Más > Buscar actualización.
-# Solo llega a las versiones instaladas que tienen las mismas piezas nativas
-# (runtimeVersion "fingerprint"); si cambian, hace falta compilar de nuevo.
+# Solo llega a las versiones instaladas con el mismo "version" de app.json
+# (runtimeVersion "appVersion"). Si una mejora agrega piezas nativas, hay que
+# subir "version" y compilar de nuevo (workflow "Compilar la app").
 # Necesita el secreto EXPO_TOKEN en el repo y "eas init" hecho; si falta, no hace nada.
 
 on:
