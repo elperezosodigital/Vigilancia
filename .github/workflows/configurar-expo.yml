@@ -1,0 +1,38 @@
+name: Configurar Expo (una vez)
+
+# Hace el "eas init" con el token EXPO_TOKEN del repo y guarda el número del
+# proyecto en app/app.json. Se corre a mano desde Actions; si ya está, no hace nada.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  init:
+    runs-on: ubuntu-latest
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - name: Bajar el repo
+        run: |
+          git clone -q "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" .
+          git log -1 --format='%h %s'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: eas init
+        working-directory: app
+        run: |
+          if grep -q '"projectId"' app.json; then echo "Ya tiene proyecto de Expo."; exit 0; fi
+          test -n "$EXPO_TOKEN" || { echo "Falta el secreto EXPO_TOKEN"; exit 1; }
+          npx eas-cli@latest whoami
+          npx eas-cli@latest init --non-interactive --force
+          grep -n '"projectId"\|"owner"' app.json
+      - name: Guardar en el repo
+        run: |
+          git diff --quiet && exit 0
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qam "App: proyecto de Expo (eas init)"
+          git push -q origin HEAD:main
+          git log -1 --format='%h %s'
