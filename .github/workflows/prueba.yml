@@ -65,7 +65,8 @@ jobs:
           cp .env.example .env
           sed -i 's/^FRIGATE_\(.*\)=$/FRIGATE_\1=prueba/' .env
           cp config/config.inicial.yml config/config.yml
-          mkdir -p media wyze-bridge eufy-bridge
+          echo "AVISOS_PRUEBA=1" >> .env   # el programa de avisos no manda nada afuera en la prueba
+          mkdir -p media wyze-bridge eufy-bridge avisos-datos
           docker compose --profile eufy pull --quiet
           docker compose --profile eufy up -d
       - name: Frigate responde
@@ -139,6 +140,29 @@ jobs:
           curl -sfk -b jar -X DELETE -H 'X-CSRF-TOKEN: 1' $base/api/users/prueba.casa >/dev/null
           curl -sfk -b jar -X DELETE -H 'X-CSRF-TOKEN: 1' $base/api/users/prueba.todo >/dev/null
           get jar /api/users | python3 -c "import json,sys; u=[x['username'] for x in json.load(sys.stdin)]; assert 'prueba.casa' not in u, u; print('borrar usuarios OK')"
+      - name: Programa de avisos (lo que usa la pantalla Avisos de la app)
+        run: |
+          pass=$(docker compose logs frigate | grep -o 'Password: [0-9a-f]*' | head -1 | cut -d' ' -f2)
+          base=https://127.0.0.1:8971
+          curl -sk -c jar -H 'X-CSRF-TOKEN: 1' -H 'Content-Type: application/json' -d "{\"user\":\"admin\",\"password\":\"$pass\"}" -o /dev/null $base/api/login
+          tok=$(awk '$6=="frigate_token"{print $7}' jar)
+          test -n "$tok"
+          av=http://127.0.0.1:5010/avisos
+          for i in $(seq 1 20); do curl -sf $av/salud > salud.json && break; sleep 3; done
+          cat salud.json; echo
+          python3 -c "import json; s=json.load(open('salud.json')); assert s['ok'], s; print('avisos lee las alertas de Frigate: OK')"
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -d '{"token":"ExponentPushToken[ci]"}' $av/registro); echo "sin sesión: $code"; test "$code" = "401"
+          A=(-H "Authorization: Bearer $tok" -H 'Content-Type: application/json')
+          curl -sf "${A[@]}" -X POST -d '{"token":"ExponentPushToken[ci]","base":"https://prueba.ts.net","platform":"ios"}' $av/registro | python3 -c "import json,sys; p=json.load(sys.stdin)['prefs']; assert p['mode']=='fuera', p; print('registro OK')"
+          curl -sf "${A[@]}" -X PUT -d '{"token":"ExponentPushToken[ci]","prefs":{"mode":"casa","cameras":["sala"],"quiet":{"on":true,"from":"22:00","to":"07:00"}}}' $av/ajustes | python3 -c "import json,sys; p=json.load(sys.stdin)['prefs']; assert p['mode']=='casa' and p['cameras']==['sala'] and p['quiet']['on'], p; print('ajustes OK')"
+          curl -sf -b jar -X POST -H 'Content-Type: application/json' -d '{"token":"ExponentPushToken[ci]"}' $av/prueba >/dev/null && echo 'sesión por cookie (iPhone) OK'
+          curl -sf "${A[@]}" $av/resumen | python3 -c "import json,sys; r=json.load(sys.stdin); assert 'total' in r and 'lines' in r, r; print('resumen del día OK', r)"
+          curl -sf $av/salud | python3 -c "import json,sys; s=json.load(sys.stdin); assert any(m['title']=='Aviso de prueba' for m in s['sent']), s; print('aviso de prueba armado OK')"
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$av/foto/x?k=mala"); echo "foto con clave mala: $code"; test "$code" = "403"
+          curl -sf "${A[@]}" -X DELETE "$av/registro?token=ExponentPushToken%5Bci%5D" >/dev/null && echo 'baja OK'
+          # Búsqueda por descripción: apagada de fábrica, la app ofrece encenderla
+          curl -sk -b jar "$base/api/events/search?query=auto%20blanco" | tee search.json; echo
+          grep -q 'not enabled' search.json && echo 'búsqueda: responde "apagada" como espera la app'
       - name: Puentes en marcha
         # Sin cuentas reales no se loguean en Wyze ni en Eufy (no les mandamos claves falsas).
         # Se prueba que cada programa arranca y lee su configuración.

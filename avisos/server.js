@@ -1,0 +1,414 @@
+// Avisos de Vigilancia: mira las alertas de Frigate y las manda a los teléfonos
+// por el servicio de avisos de Expo (que las pasa a Apple y a Google).
+// Sin dependencias: solo Node 22. Guarda todo en /data/avisos.json.
+'use strict';
+
+const http = require('node:http');
+const https = require('node:https');
+const fs = require('node:fs');
+const crypto = require('node:crypto');
+
+const PORT = Number(process.env.PORT || 5010);
+const FRIGATE_API = process.env.FRIGATE_API || 'http://frigate:5000/api'; // interno, sin clave
+const FRIGATE_AUTH = process.env.FRIGATE_AUTH || 'https://frigate:8971/api'; // para validar usuarios
+const EXPO_PUSH = process.env.EXPO_PUSH_URL || 'https://exp.host/--/api/v2/push/send';
+const EXPO_TOKEN = process.env.EXPO_ACCESS_TOKEN || '';
+const POLL_MS = Number(process.env.AVISOS_POLL_MS || 5000);
+const SUMMARY_HOUR = Number(process.env.AVISOS_RESUMEN_HORA || 20);
+const DATA = process.env.AVISOS_DATA || '/data/avisos.json';
+const DRY = process.env.AVISOS_PRUEBA === '1'; // en la prueba de GitHub no manda nada afuera
+
+const LABELS = { person: 'Persona', car: 'Auto', motorcycle: 'Moto', bicycle: 'Bici', truck: 'Camión', bus: 'Bus', dog: 'Perro', cat: 'Gato', package: 'Paquete' };
+const labelName = (l) => LABELS[l] || l;
+
+// ---------- datos ----------
+let db = { devices: {}, seen: {}, lastSummaryDay: '', sent: [] };
+try {
+  db = { ...db, ...JSON.parse(fs.readFileSync(DATA, 'utf8')) };
+} catch {}
+let saveTimer = null;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    fs.mkdirSync(require('node:path').dirname(DATA), { recursive: true });
+    fs.writeFileSync(DATA + '.tmp', JSON.stringify(db));
+    fs.renameSync(DATA + '.tmp', DATA);
+  }, 200);
+}
+
+const DEFAULT_PREFS = {
+  enabled: true,
+  severity: 'alert', // 'alert' o 'all' (también detecciones)
+  cameras: [], // vacío = todas las que el usuario puede ver
+  labels: [], // vacío = todas
+  muteUntil: 0, // segundos
+  quiet: { on: false, from: '23:00', to: '06:00' },
+  mode: 'fuera', // 'casa' silencia todo
+  cooldown: 60, // segundos entre avisos de la misma cámara
+  summary: true,
+};
+
+// ---------- ayuda http ----------
+function getJson(url, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url);
+    const lib = u.protocol === 'https:' ? https : http;
+    const req = lib.request(
+      u,
+      { method: 'GET', headers, rejectUnauthorized: false, timeout: 10000 },
+      (res) => {
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', (c) => (body += c));
+        res.on('end', () => {
+          if (res.statusCode >= 400) return reject(Object.assign(new Error('HTTP ' + res.statusCode), { status: res.statusCode }));
+          try {
+            resolve(JSON.parse(body));
+          } catch (e) {
+            reject(e);
+          }
+        });
+      },
+    );
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+function pipeFrom(url, res) {
+  http
+    .get(url, (r) => {
+      if (r.statusCode >= 400) {
+        res.writeHead(404).end();
+        r.resume();
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': r.headers['content-type'] || 'image/webp', 'Cache-Control': 'private, max-age=86400' });
+      r.pipe(res);
+    })
+    .on('error', () => res.writeHead(502).end());
+}
+
+function readBody(req) {
+  return new Promise((resolve) => {
+    let body = '';
+    req.on('data', (c) => {
+      body += c;
+      if (body.length > 64 * 1024) req.destroy();
+    });
+    req.on('end', () => {
+      try {
+        resolve(body ? JSON.parse(body) : {});
+      } catch {
+        resolve({});
+      }
+    });
+  });
+}
+
+const send = (res, status, obj) => {
+  if (obj && obj.error && !obj.message) obj.message = obj.error;
+  res.writeHead(status, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify(obj));
+};
+
+// El usuario se valida con el mismo token de Frigate que usa la app.
+// En iPhone la sesión puede ir en la cookie frigate_token en vez del encabezado.
+async function profileOf(req) {
+  const auth = req.headers.authorization || '';
+  const cookie = (req.headers.cookie || '').match(/(?:^|;\s*)frigate_token=([^;\s]+)/);
+  const headers = /^Bearer \S+$/.test(auth) ? { Authorization: auth } : cookie ? { Cookie: `frigate_token=${cookie[1]}` } : null;
+  if (!headers) return null;
+  try {
+    const p = await getJson(FRIGATE_AUTH + '/profile', headers);
+    if (!p || !p.username) return null;
+    return { username: p.username, role: p.role, allowed: p.allowed_cameras || null };
+  } catch {
+    return null;
+  }
+}
+
+// ---------- reglas ----------
+const minutesOf = (hhmm) => {
+  const [h, m] = String(hhmm).split(':').map(Number);
+  return (h || 0) * 60 + (m || 0);
+};
+function inQuiet(q, now = new Date()) {
+  if (!q || !q.on) return false;
+  const t = now.getHours() * 60 + now.getMinutes();
+  const a = minutesOf(q.from);
+  const b = minutesOf(q.to);
+  return a <= b ? t >= a && t < b : t >= a || t < b;
+}
+
+function wants(device, review, nowSec) {
+  const p = { ...DEFAULT_PREFS, ...device.prefs };
+  if (!p.enabled) return false;
+  if (p.mode === 'casa') return false;
+  if (p.muteUntil && nowSec < p.muteUntil) return false;
+  if (inQuiet(p.quiet)) return false;
+  if (p.severity !== 'all' && review.severity !== 'alert') return false;
+  if (device.allowed && !device.allowed.includes(review.camera)) return false;
+  if (p.cameras.length && !p.cameras.includes(review.camera)) return false;
+  const objs = review.data?.objects || [];
+  if (p.labels.length && !objs.some((o) => p.labels.includes(o))) return false;
+  const last = device.lastByCamera?.[review.camera] || 0;
+  if (nowSec - last < (p.cooldown || 0)) return false;
+  return true;
+}
+
+// ---------- envío ----------
+async function push(messages) {
+  if (!messages.length) return;
+  db.sent.push(...messages.map((m) => ({ at: Date.now(), to: m.to.slice(0, 24), title: m.title, data: m.data })));
+  db.sent = db.sent.slice(-50);
+  save();
+  if (DRY) return;
+  for (let i = 0; i < messages.length; i += 100) {
+    const chunk = messages.slice(i, i + 100);
+    try {
+      const r = await fetch(EXPO_PUSH, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          ...(EXPO_TOKEN ? { Authorization: 'Bearer ' + EXPO_TOKEN } : {}),
+        },
+        body: JSON.stringify(chunk),
+      });
+      const j = await r.json().catch(() => ({}));
+      (j.data || []).forEach((ticket, k) => {
+        if (ticket.status === 'error' && ticket.details?.error === 'DeviceNotRegistered') {
+          delete db.devices[chunk[k].to];
+          save();
+        } else if (ticket.status === 'error') {
+          console.log('aviso rechazado:', ticket.message);
+        }
+      });
+    } catch (e) {
+      console.log('no se pudo mandar avisos:', e.message);
+    }
+  }
+}
+
+function cameraLabel(name) {
+  return cameraNames[name] || name.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+}
+let cameraNames = {};
+async function loadNames() {
+  try {
+    const c = await getJson(FRIGATE_API + '/config');
+    cameraNames = Object.fromEntries(Object.entries(c.cameras || {}).map(([k, v]) => [k, v.friendly_name || k]));
+  } catch {}
+}
+
+function messageFor(device, review) {
+  const objs = review.data?.objects || [];
+  const what = objs.length ? objs.map(labelName).join(', ') : 'Movimiento';
+  const msg = {
+    to: device.token,
+    title: `${what} en ${cameraLabel(review.camera)}`,
+    body: review.severity === 'alert' ? 'Tocá para ver el clip' : 'Detección · tocá para ver',
+    sound: 'default',
+    priority: 'high',
+    channelId: 'alertas',
+    data: { reviewId: review.id, camera: review.camera, t: review.start_time },
+  };
+  if (device.base && device.key) {
+    msg.richContent = { image: `${device.base}/avisos/foto/${encodeURIComponent(review.id)}?k=${device.key}` };
+    msg.mutableContent = true;
+  }
+  return msg;
+}
+
+// ---------- bucle de alertas ----------
+let lastPoll = Date.now() / 1000 - 120;
+let lastOk = 0;
+let lastError = '';
+async function poll() {
+  const nowSec = Date.now() / 1000;
+  try {
+    const reviews = await getJson(`${FRIGATE_API}/review?after=${Math.floor(lastPoll - 60)}&limit=100`);
+    lastOk = Date.now();
+    lastError = '';
+    lastPoll = nowSec;
+    const fresh = (Array.isArray(reviews) ? reviews : []).filter((r) => r && r.id && !db.seen[r.id]).sort((a, b) => a.start_time - b.start_time);
+    if (!fresh.length) return;
+    const messages = [];
+    for (const r of fresh) {
+      db.seen[r.id] = Math.floor(nowSec);
+      for (const d of Object.values(db.devices)) {
+        if (wants(d, r, nowSec)) {
+          messages.push(messageFor(d, r));
+          d.lastByCamera = { ...(d.lastByCamera || {}), [r.camera]: nowSec };
+        }
+      }
+    }
+    // Se olvida lo visto hace más de 2 días.
+    for (const [id, t] of Object.entries(db.seen)) if (nowSec - t > 172800) delete db.seen[id];
+    save();
+    await push(messages);
+  } catch (e) {
+    lastError = e.message;
+  }
+}
+
+// ---------- resumen del día ----------
+async function summaryFor(allowed, startSec, endSec) {
+  const reviews = await getJson(`${FRIGATE_API}/review?after=${Math.floor(startSec)}&before=${Math.floor(endSec)}&limit=1000&severity=alert`);
+  const counts = {};
+  for (const r of reviews) {
+    if (allowed && !allowed.includes(r.camera)) continue;
+    for (const o of r.data?.objects || []) {
+      const k = `${o}|${r.camera}`;
+      counts[k] = (counts[k] || 0) + 1;
+    }
+  }
+  const lines = Object.entries(counts)
+    .sort((a, b) => b[1] - a[1])
+    .map(([k, n]) => {
+      const [o, cam] = k.split('|');
+      return { label: labelName(o), camera: cameraLabel(cam), count: n };
+    });
+  return { total: reviews.filter((r) => !allowed || allowed.includes(r.camera)).length, lines };
+}
+const summaryText = (s) =>
+  s.total === 0
+    ? 'Hoy no hubo alertas.'
+    : s.lines
+        .slice(0, 4)
+        .map((l) => `${l.count} ${l.label.toLowerCase()} en ${l.camera}`)
+        .join(', ') + (s.lines.length > 4 ? '…' : '.');
+
+async function maybeDailySummary() {
+  const now = new Date();
+  const day = now.toISOString().slice(0, 10);
+  if (now.getHours() !== SUMMARY_HOUR || db.lastSummaryDay === day) return;
+  db.lastSummaryDay = day;
+  save();
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  const messages = [];
+  for (const d of Object.values(db.devices)) {
+    const p = { ...DEFAULT_PREFS, ...d.prefs };
+    if (!p.enabled || !p.summary) continue;
+    try {
+      const s = await summaryFor(d.allowed, start.getTime() / 1000, now.getTime() / 1000);
+      messages.push({ to: d.token, title: 'Resumen de hoy', body: summaryText(s), sound: 'default', channelId: 'resumen', data: { summary: true } });
+    } catch {}
+  }
+  await push(messages);
+}
+
+// ---------- rutas ----------
+const routes = async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  // Con o sin /avisos adelante (tailscale serve puede sacarlo).
+  const path = url.pathname.replace(/^\/avisos(?=\/|$)/, '') || '/';
+
+  if (req.method === 'GET' && path === '/salud') {
+    return send(res, 200, { ok: !!lastOk && Date.now() - lastOk < 60000, devices: Object.keys(db.devices).length, lastError, sent: DRY ? db.sent : db.sent.length });
+  }
+
+  // Foto del aviso: la pide el teléfono con la clave de ese teléfono, sin sesión.
+  const foto = path.match(/^\/foto\/([\w.-]+)$/);
+  if (req.method === 'GET' && foto) {
+    const k = url.searchParams.get('k') || '';
+    const dev = Object.values(db.devices).find((d) => d.key && k.length === d.key.length && crypto.timingSafeEqual(Buffer.from(k), Buffer.from(d.key)));
+    if (!dev) return send(res, 403, { error: 'clave' });
+    try {
+      const r = await getJson(`${FRIGATE_API}/review/${encodeURIComponent(foto[1])}`);
+      if (dev.allowed && !dev.allowed.includes(r.camera)) return send(res, 403, { error: 'cámara' });
+      const p = String(r.thumb_path || '').replace(/^\/media\/frigate\//, '');
+      if (!p) return send(res, 404, {});
+      return pipeFrom(`${FRIGATE_API.replace(/\/api$/, '')}/${p}`, res);
+    } catch {
+      return send(res, 404, {});
+    }
+  }
+
+  const prof = await profileOf(req);
+  if (!prof) return send(res, 401, { error: 'Sesión no válida' });
+  const body = req.method === 'GET' || req.method === 'DELETE' ? {} : await readBody(req);
+  const token = body.token || url.searchParams.get('token') || '';
+  const isAdmin = prof.role === 'admin';
+  const allowed = isAdmin ? null : prof.allowed;
+
+  if (path === '/resumen' && req.method === 'GET') {
+    const now = Date.now() / 1000;
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    try {
+      return send(res, 200, await summaryFor(allowed, start.getTime() / 1000, now));
+    } catch (e) {
+      return send(res, 502, { error: e.message });
+    }
+  }
+
+  if (!/^ExponentPushToken\[[\w-]+\]$|^ExpoPushToken\[[\w-]+\]$/.test(token)) return send(res, 400, { error: 'Falta el token del teléfono' });
+  const dev = db.devices[token];
+  const mine = dev && dev.username === prof.username;
+
+  if (path === '/registro' && req.method === 'POST') {
+    const base = typeof body.base === 'string' && /^https:\/\/[\w.-]+(:\d+)?$/.test(body.base) ? body.base : '';
+    db.devices[token] = {
+      ...(mine ? dev : {}),
+      token,
+      username: prof.username,
+      allowed,
+      base,
+      key: (mine && dev.key) || crypto.randomBytes(18).toString('base64url'),
+      platform: String(body.platform || ''),
+      prefs: { ...DEFAULT_PREFS, ...(mine ? dev.prefs : {}) },
+      updated: Date.now(),
+    };
+    save();
+    return send(res, 200, { prefs: db.devices[token].prefs });
+  }
+  if (!mine) return send(res, 404, { error: 'Este teléfono no está registrado' });
+
+  if (path === '/ajustes' && req.method === 'GET') return send(res, 200, { prefs: { ...DEFAULT_PREFS, ...dev.prefs } });
+  if (path === '/ajustes' && req.method === 'PUT') {
+    const p = body.prefs || {};
+    const next = { ...DEFAULT_PREFS, ...dev.prefs };
+    if (typeof p.enabled === 'boolean') next.enabled = p.enabled;
+    if (p.severity === 'alert' || p.severity === 'all') next.severity = p.severity;
+    if (Array.isArray(p.cameras)) next.cameras = p.cameras.filter((c) => typeof c === 'string').slice(0, 200);
+    if (Array.isArray(p.labels)) next.labels = p.labels.filter((c) => typeof c === 'string').slice(0, 50);
+    if (typeof p.muteUntil === 'number') next.muteUntil = p.muteUntil;
+    if (p.quiet && typeof p.quiet === 'object')
+      next.quiet = { on: !!p.quiet.on, from: /^\d\d:\d\d$/.test(p.quiet.from) ? p.quiet.from : next.quiet.from, to: /^\d\d:\d\d$/.test(p.quiet.to) ? p.quiet.to : next.quiet.to };
+    if (p.mode === 'casa' || p.mode === 'fuera') next.mode = p.mode;
+    if (typeof p.cooldown === 'number') next.cooldown = Math.max(0, Math.min(3600, Math.round(p.cooldown)));
+    if (typeof p.summary === 'boolean') next.summary = p.summary;
+    dev.prefs = next;
+    save();
+    return send(res, 200, { prefs: next });
+  }
+  if (path === '/prueba' && req.method === 'POST') {
+    await push([{ to: token, title: 'Aviso de prueba', body: 'Si ves esto, los avisos andan.', sound: 'default', channelId: 'alertas', data: {} }]);
+    return send(res, 200, { ok: true });
+  }
+  if (path === '/registro' && req.method === 'DELETE') {
+    delete db.devices[token];
+    save();
+    return send(res, 200, { ok: true });
+  }
+  return send(res, 404, { error: 'No existe' });
+};
+
+http
+  .createServer((req, res) => {
+    routes(req, res).catch((e) => {
+      console.log('error:', e.message);
+      if (!res.headersSent) send(res, 500, { error: 'error interno' });
+    });
+  })
+  .listen(PORT, () => console.log(`Avisos escuchando en ${PORT}${DRY ? ' (prueba, sin mandar)' : ''}`));
+
+loadNames();
+setInterval(loadNames, 300000);
+setInterval(poll, POLL_MS);
+setInterval(maybeDailySummary, 60000);
+poll();

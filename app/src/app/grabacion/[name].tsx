@@ -259,6 +259,14 @@ export default function Grabacion() {
           )}
         </Pressable>
       ) : null}
+      {source ? (
+        <Pressable
+          style={styles.action}
+          onPress={() => router.push({ pathname: '/sincro', params: { t: String(Math.floor(absNow)), cams: name } })}
+        >
+          <Text style={styles.actionText}>Ver otras cámaras en este mismo momento</Text>
+        </Pressable>
+      ) : null}
     </ScrollView>
   );
 }

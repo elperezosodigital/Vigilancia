@@ -99,6 +99,23 @@ if ($ipTailscale -match '^100\.\d+\.\d+\.\d+$') {
 } elseif (-not $SoloRevisar) {
     Write-Host 'No encontré la IP de Tailscale. Abrí Tailscale, entrá con tu cuenta y corré el script de nuevo.' -ForegroundColor Yellow
 }
+# Zona horaria para los avisos (resumen del día y horas de silencio).
+$zonas = @{
+    'Eastern Standard Time' = 'America/New_York'; 'Central Standard Time' = 'America/Chicago'
+    'Mountain Standard Time' = 'America/Denver'; 'US Mountain Standard Time' = 'America/Phoenix'
+    'Pacific Standard Time' = 'America/Los_Angeles'; 'Alaska Standard Time' = 'America/Anchorage'
+    'Hawaiian Standard Time' = 'Pacific/Honolulu'; 'Central America Standard Time' = 'America/Costa_Rica'
+    'SA Pacific Standard Time' = 'America/Bogota'; 'Central Standard Time (Mexico)' = 'America/Mexico_City'
+    'Argentina Standard Time' = 'America/Argentina/Buenos_Aires'; 'Romance Standard Time' = 'Europe/Madrid'
+}
+$zona = $zonas[[TimeZoneInfo]::Local.Id]
+$lineas = @(Get-Content '.env')
+if ($zona -and -not ($lineas -match '^TZ=\S')) {
+    if ($lineas -match '^TZ=') { $lineas = $lineas -replace '^TZ=.*', "TZ=$zona" } else { $lineas += "TZ=$zona" }
+    [IO.File]::WriteAllLines((Join-Path $PWD '.env'), [string[]]$lineas, (New-Object Text.UTF8Encoding $false))
+    Write-Host "Zona horaria: $zona"
+}
+
 # config.yml es del server (la app guarda ahí nombres y grupos), así que no está en el repo.
 # La primera vez se arma con la configuración inicial.
 $configYml = Join-Path 'config' 'config.yml'
@@ -106,7 +123,7 @@ if (-not (Test-Path $configYml)) {
     Copy-Item (Join-Path 'config' 'config.inicial.yml') $configYml
     Write-Host 'Creé config\config.yml con las cámaras Wyze. Los nombres y grupos se cambian desde la app.'
 }
-foreach ($carpeta in @('media', 'wyze-bridge', 'eufy-bridge')) {
+foreach ($carpeta in @('media', 'wyze-bridge', 'eufy-bridge', 'avisos-datos')) {
     if (-not (Test-Path $carpeta)) { New-Item -ItemType Directory -Path $carpeta | Out-Null }
 }
 
@@ -144,3 +161,9 @@ Write-Host 'Panel Wyze Bridge:  http://localhost:5080'
 if ($conEufy) { Write-Host 'Panel Eufy (series): http://localhost:1984' }
 Write-Host ''
 Write-Host 'Para entrar desde la app, corré una vez:  tailscale serve --bg https+insecure://localhost:8971'
+if (Get-Command tailscale -ErrorAction SilentlyContinue) {
+    # Los avisos al teléfono se publican en la misma dirección, en /avisos.
+    & tailscale serve --bg --set-path /avisos http://127.0.0.1:5010 2>$null | Out-Null
+    if ($LASTEXITCODE -eq 0) { Write-Host 'Avisos al teléfono publicados en /avisos de tu dirección de Tailscale.' }
+    else { Write-Host 'No pude publicar los avisos. Corré:  tailscale serve --bg --set-path /avisos http://127.0.0.1:5010' -ForegroundColor Yellow }
+}

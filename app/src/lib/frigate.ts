@@ -13,6 +13,7 @@ export type Camera = {
   name: string;
   label: string;
   liveStream: string; // nombre del stream de go2rtc para el video en vivo
+  streams: { label: string; stream: string }[]; // calidades disponibles (ej. Alta y Baja)
   liveOnly: boolean; // cámara apagada en Frigate (ej. solar): solo video en vivo al tocarla
   customName: string; // nombre puesto por Hernán (friendly_name); vacío si no tiene
 };
@@ -106,6 +107,7 @@ export async function loadSetup(session: Session): Promise<FrigateSetup> {
         label: c.friendly_name || prettyName(name),
         // La primera es la de alta calidad; si no hay, go2rtc usa el nombre de la cámara.
         liveStream: streams[0] ?? name,
+        streams: Object.entries(c.live?.streams ?? {}).map(([label, stream]) => ({ label, stream })),
         liveOnly: c.enabled === false,
         customName: c.friendly_name ?? '',
       };

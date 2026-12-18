@@ -38,12 +38,49 @@
           "backgroundColor": "#013A30"
         }
       ],
-      "expo-video",
+      [
+        "expo-video",
+        {
+          "supportsPictureInPicture": true,
+          "supportsBackgroundPlayback": false
+        }
+      ],
       "expo-sharing",
       [
         "expo-local-authentication",
         {
           "faceIDPermission": "Vigilancia usa Face ID para que solo vos puedas abrir las cámaras."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#013A30"
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Vigilancia usa tu ubicación solo para saber si llegaste a casa y silenciar los avisos.",
+          "locationWhenInUsePermission": "Vigilancia usa tu ubicación para marcar dónde queda tu casa.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true
+        }
+      ],
+      [
+        "expo-widgets",
+        {
+          "widgets": [
+            {
+              "name": "UltimaAlerta",
+              "displayName": "Última alerta",
+              "description": "La última alerta de tus cámaras y cuántas faltan ver.",
+              "supportedFamilies": [
+                "systemSmall",
+                "systemMedium"
+              ]
+            }
+          ]
         }
       ]
     ],

@@ -17,3 +17,5 @@ wyze-bridge/
 # Sesión del Eufy Bridge
 eufy-bridge/
 config/config.yml
+avisos-datos/
+app/google-services.json

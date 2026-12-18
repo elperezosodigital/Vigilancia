@@ -22,8 +22,10 @@ import { getPref, setPref } from '../../lib/prefs';
 import { useSession } from '../../lib/session';
 import { useSetup } from '../../lib/setup';
 import { colors } from '../../lib/theme';
+import { useViews } from '../../lib/views';
 
 const ALL = 'Todas';
+const STAR = '★ ';
 // Mosaico liviano: solo se refrescan las fotos de las cámaras que están a la vista,
 // y todo se pausa al salir de la pantalla o de la app. El video se abre al tocar una.
 const REFRESH_MS = 3000;
@@ -43,6 +45,7 @@ export default function Mosaic() {
   const [visibleKeys, setVisibleKeys] = useState<Set<string>>(new Set());
   const frozen = useRef<Record<string, number>>({});
   const { width } = useWindowDimensions();
+  const { views, rotateSeconds, kiosk, setKiosk } = useViews();
 
   // La pestaña elegida se recuerda entre aperturas.
   useEffect(() => {
@@ -104,8 +107,20 @@ export default function Mosaic() {
   const tabs = useMemo(() => {
     const names = [ALL, ...(setup?.groups.map((g) => g.name) ?? [])];
     if (setup?.isAdmin) for (const e of EXTERNAL_CAMERAS) if (!names.includes(e.group)) names.push(e.group);
+    for (const v of views) names.push(STAR + v.name);
     return names;
-  }, [setup]);
+  }, [setup, views]);
+
+  // Rotación: pasa sola de una pestaña a la siguiente cada N segundos.
+  useFocusEffect(
+    useCallback(() => {
+      if (!rotateSeconds || tabs.length < 2) return;
+      const t = setInterval(() => {
+        setGroup((g) => tabs[(tabs.indexOf(g) + 1) % tabs.length] ?? ALL);
+      }, rotateSeconds * 1000);
+      return () => clearInterval(t);
+    }, [rotateSeconds, tabs]),
+  );
 
   useEffect(() => {
     if (setup && !tabs.includes(group)) setGroup(ALL);
@@ -122,12 +137,18 @@ export default function Mosaic() {
         }))
       : [];
     let cams = setup.cameras;
+    if (group.startsWith(STAR)) {
+      const view = views.find((v) => STAR + v.name === group);
+      const order = view?.cameras ?? [];
+      cams = order.map((n) => cams.find((c) => c.name === n)).filter((c): c is Camera => !!c);
+      return cams.map((c): Tile => ({ kind: 'camera', key: c.name, cam: c }));
+    }
     if (group !== ALL) {
       const names = new Set(setup.groups.find((g) => g.name === group)?.cameras ?? []);
       cams = cams.filter((c) => names.has(c.name));
     }
     return [...cams.map((c): Tile => ({ kind: 'camera', key: c.name, cam: c })), ...externals];
-  }, [setup, group]);
+  }, [setup, group, views]);
 
   const onViewable = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
     setVisibleKeys(new Set(viewableItems.map((v) => String(v.key))));
@@ -149,13 +170,32 @@ export default function Mosaic() {
   return (
     <View style={styles.flex}>
       <OfflineBanner />
+      {kiosk ? (
+        <Pressable style={styles.kioskExit} onLongPress={() => setKiosk(false)} delayLongPress={1500}>
+          <Text style={styles.kioskExitText}>Pantalla fija · mantené apretado para salir</Text>
+        </Pressable>
+      ) : null}
       <View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
           {tabs.map((t) => (
-            <Pressable key={t} onPress={() => chooseGroup(t)} style={[styles.tab, group === t && styles.tabActive]}>
+            <Pressable
+              key={t}
+              onPress={() => chooseGroup(t)}
+              onLongPress={
+                t.startsWith(STAR)
+                  ? () => router.push({ pathname: '/vista', params: { nombre: t.slice(STAR.length) } })
+                  : undefined
+              }
+              style={[styles.tab, group === t && styles.tabActive]}
+            >
               <Text style={[styles.tabText, group === t && styles.tabTextActive]}>{t}</Text>
             </Pressable>
           ))}
+          {kiosk ? null : (
+            <Pressable onPress={() => router.push('/vista')} style={styles.tab} accessibilityLabel="Nuevo mosaico">
+              <Text style={styles.tabText}>＋</Text>
+            </Pressable>
+          )}
         </ScrollView>
       </View>
 
@@ -295,4 +335,6 @@ const styles = StyleSheet.create({
   retry: { backgroundColor: colors.panel, borderRadius: 10, paddingHorizontal: 18, paddingVertical: 10 },
   retryText: { color: colors.accent, fontWeight: '600' },
   empty: { color: colors.muted, textAlign: 'center', marginTop: 40 },
+  kioskExit: { paddingTop: 34, paddingBottom: 4, alignItems: 'center' },
+  kioskExitText: { color: colors.muted, fontSize: 11 },
 });

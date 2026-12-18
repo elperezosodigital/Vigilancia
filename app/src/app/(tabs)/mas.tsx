@@ -5,6 +5,7 @@ import { useLock } from '../../lib/lock';
 import { useSession } from '../../lib/session';
 import { useSetup } from '../../lib/setup';
 import { colors } from '../../lib/theme';
+import { useViews } from '../../lib/views';
 
 // Ajustes. Lo que solo puede hacer el admin (Editar, Usuarios, Frigate completo)
 // no aparece para los usuarios de una locación.
@@ -12,6 +13,7 @@ export default function Mas() {
   const { session, signOut } = useSession();
   const { setup } = useSetup();
   const lock = useLock();
+  const { rotateSeconds, setRotateSeconds, setKiosk } = useViews();
   const isAdmin = !!setup?.isAdmin;
 
   const toggleLock = async (on: boolean) => {
@@ -32,6 +34,31 @@ export default function Mas() {
           <Row title="Frigate completo" note="La página de Frigate, para ajustes avanzados" onPress={() => router.push('/frigate')} />
         </>
       ) : null}
+
+      <Text style={styles.section}>Avisos</Text>
+      <Row title="Avisos al teléfono" note="Qué cámaras, silenciar, modo Casa, resumen del día" onPress={() => router.push('/avisos')} />
+
+      <Text style={styles.section}>Mosaico</Text>
+      <Row title="Nuevo mosaico" note="Elegí cámaras sueltas; mantené apretada su pestaña ★ para cambiarlo" onPress={() => router.push('/vista')} />
+      <View style={styles.row}>
+        <View style={styles.flex1}>
+          <Text style={styles.title}>Rotar pestañas</Text>
+          <Text style={styles.note}>Pasa solo de un grupo al siguiente</Text>
+        </View>
+        {[0, 10, 30, 60].map((s) => (
+          <Pressable key={s} onPress={() => setRotateSeconds(s)} style={[styles.chip, rotateSeconds === s && styles.chipOn]}>
+            <Text style={[styles.chipText, rotateSeconds === s && styles.chipTextOn]}>{s === 0 ? 'No' : `${s} s`}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Row
+        title="Pantalla fija"
+        note="Para una tablet en la pared: solo el mosaico y la pantalla no se apaga"
+        onPress={() => {
+          setKiosk(true);
+          router.navigate('/');
+        }}
+      />
 
       <Text style={styles.section}>Seguridad</Text>
       <View style={styles.row}>
@@ -110,5 +137,9 @@ const styles = StyleSheet.create({
   note: { color: colors.muted, fontSize: 12, marginTop: 2 },
   arrow: { color: colors.muted, fontSize: 22 },
   danger: { color: colors.danger, fontWeight: '700' },
+  chip: { paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999, borderWidth: 1, borderColor: colors.border },
+  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  chipText: { color: colors.text, fontSize: 12, fontWeight: '700' },
+  chipTextOn: { color: colors.onAccent },
   footer: { color: colors.muted, fontSize: 12, textAlign: 'center', marginTop: 24 },
 });

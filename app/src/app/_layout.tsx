@@ -2,7 +2,11 @@ import { useFonts } from 'expo-font';
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import * as Notifications from 'expo-notifications';
+import { router } from 'expo-router';
 import { useEffect } from 'react';
+
+import '../lib/avisos'; // define la tarea de "llegué a casa" antes de que arranque la app
 
 import { ConnectionProvider } from '../lib/connection';
 import { LockProvider } from '../lib/lock';
@@ -10,8 +14,22 @@ import { SessionProvider } from '../lib/session';
 import { SetupProvider } from '../lib/setup';
 import { colors, fonts } from '../lib/theme';
 import { UnreadProvider } from '../lib/unread';
+import { ViewsProvider } from '../lib/views';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
+
+// Tocar un aviso abre el clip de ese momento (o la bandeja, si es el resumen).
+function NotificationTaps() {
+  const last = Notifications.useLastNotificationResponse();
+  useEffect(() => {
+    const data = last?.notification.request.content.data as { reviewId?: string; summary?: boolean } | undefined;
+    if (!data || last?.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+    if (data.reviewId) router.push({ pathname: '/evento/[id]', params: { id: data.reviewId } });
+    else if (data.summary) router.navigate('/revisar');
+    Notifications.clearLastNotificationResponseAsync?.().catch(() => undefined);
+  }, [last]);
+  return null;
+}
 
 const theme = {
   ...DarkTheme,
@@ -36,9 +54,11 @@ export default function RootLayout() {
       <ConnectionProvider>
         <SetupProvider>
           <UnreadProvider>
+            <ViewsProvider>
             <ThemeProvider value={theme}>
               <LockProvider>
                 <StatusBar style="light" />
+                <NotificationTaps />
                 <Stack
                   screenOptions={{
                     headerStyle: { backgroundColor: colors.panel },
@@ -56,9 +76,14 @@ export default function RootLayout() {
                   <Stack.Screen name="editar" options={{ title: 'Editar' }} />
                   <Stack.Screen name="usuarios" options={{ title: 'Usuarios' }} />
                   <Stack.Screen name="frigate" options={{ title: 'Frigate' }} />
+                  <Stack.Screen name="vista" options={{ title: 'Mosaico' }} />
+                  <Stack.Screen name="avisos" options={{ title: 'Avisos' }} />
+                  <Stack.Screen name="buscar" options={{ title: 'Buscar' }} />
+                  <Stack.Screen name="sincro" options={{ title: 'Mismo momento' }} />
                 </Stack>
               </LockProvider>
             </ThemeProvider>
+            </ViewsProvider>
           </UnreadProvider>
         </SetupProvider>
       </ConnectionProvider>

@@ -25,6 +25,7 @@ import {
 } from '../../lib/frigate';
 import { timeText } from '../../lib/format';
 import { getPref, setPref } from '../../lib/prefs';
+import { daySummary, type DaySummary } from '../../lib/avisos';
 import { useSession } from '../../lib/session';
 import { useSetup } from '../../lib/setup';
 import { colors } from '../../lib/theme';
@@ -59,6 +60,13 @@ function sectionTitle(t: number): string {
 
 export default function Revisar() {
   const { session } = useSession();
+  const [today, setToday] = useState<DaySummary | null>(null);
+  // Resumen del día (lo cuenta el programa de avisos; si no está instalado, no se muestra).
+  useFocusEffect(
+    useCallback(() => {
+      if (session) daySummary(session).then(setToday).catch(() => setToday(null));
+    }, [session]),
+  );
   const { setup } = useSetup();
   const { report } = useConnection();
   const { refresh: refreshCount } = useUnread();
@@ -155,6 +163,8 @@ export default function Revisar() {
       <OfflineBanner />
       <View style={styles.filters}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+          <Chip on={false} label="🔍 Buscar" onPress={() => router.push('/buscar')} />
+          <View style={styles.sep} />
           <Chip on={filters.severity === 'alert'} label="Alertas" onPress={() => change({ severity: 'alert' })} />
           <Chip
             on={filters.severity === 'detection'}
@@ -179,6 +189,12 @@ export default function Revisar() {
               <Chip key={g} small on={filters.group === g} label={g} onPress={() => change({ group: g })} />
             ))}
           </ScrollView>
+        ) : null}
+        {today && today.total > 0 ? (
+          <Text style={styles.today} numberOfLines={2}>
+            Hoy: {today.lines.slice(0, 4).map((l) => `${l.count} ${l.label.toLowerCase()} en ${l.camera}`).join(', ')}
+            {today.lines.length > 4 ? '…' : ''}
+          </Text>
         ) : null}
         <View style={styles.summary}>
           <Text style={styles.summaryText}>
@@ -271,6 +287,7 @@ const styles = StyleSheet.create({
   summary: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 12, paddingTop: 2 },
   summaryText: { color: colors.muted, fontSize: 12 },
   link: { color: colors.accent, fontSize: 13, fontWeight: '700' },
+  today: { color: colors.text, fontSize: 13, paddingHorizontal: 12, paddingTop: 4 },
   section: {
     color: colors.muted,
     backgroundColor: colors.bg,

@@ -7,6 +7,7 @@ import { useSession } from '../../lib/session';
 import { useSetup } from '../../lib/setup';
 import { colors, fonts } from '../../lib/theme';
 import { useUnread } from '../../lib/unread';
+import { useViews } from '../../lib/views';
 
 // Encabezado de la pantalla principal: la mascota y "VIGILANCIA" con la letra del logo.
 function BrandTitle() {
@@ -28,6 +29,7 @@ export default function TabsLayout() {
   const { ready, session } = useSession();
   const { count } = useUnread();
   const { setup } = useSetup();
+  const { kiosk } = useViews();
 
   if (!ready) {
     return (
@@ -45,7 +47,7 @@ export default function TabsLayout() {
         headerTintColor: colors.text,
         headerTitleStyle: { fontFamily: fonts.display, fontSize: 18 },
         headerTitleAlign: 'left',
-        tabBarStyle: { backgroundColor: colors.panel, borderTopColor: colors.border },
+        tabBarStyle: kiosk ? { display: 'none' } : { backgroundColor: colors.panel, borderTopColor: colors.border },
         tabBarActiveTintColor: colors.accent,
         tabBarInactiveTintColor: colors.muted,
         sceneStyle: { backgroundColor: colors.bg },
@@ -53,7 +55,7 @@ export default function TabsLayout() {
     >
       <Tabs.Screen
         name="index"
-        options={{ title: 'Cámaras', headerTitle: () => <BrandTitle />, tabBarIcon: icon('videocam') }}
+        options={{ title: 'Cámaras', headerShown: !kiosk, headerTitle: () => <BrandTitle />, tabBarIcon: icon('videocam') }}
       />
       <Tabs.Screen
         name="revisar"

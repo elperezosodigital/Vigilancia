@@ -44,6 +44,7 @@ Lo que falta depende de cosas que solo vos tenés:
 - [ ] **DVR Hikvision:** si no está en la misma red que el server, poner en ese sitio un equipo con Tailscale (sección 2).
 - [ ] **TestFlight:** cuenta de Apple Developer y compilar con EAS o Xcode (sección 5). Si usás otro identificador de app, cambiarlo en `app/app.json`.
 - [ ] **Teléfonos:** instalar Tailscale y la app Vigilancia, y entrar con un usuario de Frigate.
+- [ ] **Avisos al teléfono:** `npx eas-cli@latest init` una vez en `app/` antes de compilar, y para Android el archivo de Firebase (sección 5, "Avisos al teléfono"). Probar en un iPhone de verdad.
 
 ---
 
@@ -186,9 +187,29 @@ La app está en `app/`. Muestra:
 - **Mosaico** de todas las cámaras con pestañas por locación (los mismos grupos que ve Frigate). En iPad y teléfono acostado entran más columnas. Las cámaras solares no se refrescan solas para no gastarles batería.
 - **En vivo**: tocás una cámara y abre el video en tiempo real.
 - **Grabaciones**: alertas, detecciones y la línea de tiempo de Frigate.
-- **Editar** (arriba a la derecha): cambiar el nombre de cada cámara, crear grupos (locaciones), elegir qué cámaras van en cada uno, ordenarlos y borrarlos. Se guarda en el server al tocar *Guardar*, así se ve igual en todos los teléfonos y en Frigate, sin reiniciar nada. Solo lo puede hacer el usuario `admin` de Frigate.
+- **Revisar**: las alertas con foto, filtros, *Marcar todo como visto*, el resumen de hoy y **Buscar** por descripción ("camioneta blanca"; hay que encenderla una vez, usa más procesador).
+- **Grabaciones**: línea de tiempo por hora con marcas, compartir un minuto y **Ver otras cámaras en este mismo momento** (hasta 4, sincronizadas).
+- **Estado** de cámaras, disco y procesador.
+- **Más**: avisos, mosaicos guardados (★), rotación de pestañas, **pantalla fija** para una tablet en la pared (se sale manteniendo apretado el texto de arriba), Face ID, usuarios por locación.
+- **Vivo**: zoom con dos dedos, calidad alta o baja y ventana flotante en iPhone.
+- **Widget** de iPhone y iPad "Última alerta" (se agrega desde la pantalla de inicio). Se actualiza cuando abrís la app.
+- **Editar** (Más > Nombres y grupos): cambiar el nombre de cada cámara, crear grupos (locaciones), elegir qué cámaras van en cada uno, ordenarlos y borrarlos. Se guarda en el server al tocar *Guardar*, así se ve igual en todos los teléfonos y en Frigate, sin reiniciar nada. Solo lo puede hacer el usuario `admin` de Frigate.
 
 Para usarla, el teléfono tiene que tener la app **Tailscale** encendida con la misma cuenta. Al abrir Vigilancia se pone la dirección `https://<server>.<tu-red>.ts.net`, el usuario y la clave de Frigate.
+
+### Avisos al teléfono
+
+El programa `avisos` (en `docker-compose.yml`) mira las alertas de Frigate cada 5 segundos y las manda por el servicio gratis de Expo a Apple y a Google. `instalar.ps1` lo levanta y lo publica en `https://<server>.<tu-red>.ts.net/avisos`. En la app: *Más > Avisos al teléfono > Activar*. Cada teléfono elige cámaras, tipo (personas, autos…), silenciar 1, 4 u 8 horas, horas de silencio, juntar repetidos, modo **Casa** (no avisa) o **Fuera**, el cambio solo al llegar a casa (usa la ubicación "Siempre") y el resumen del día (20 h, se cambia con `AVISOS_RESUMEN_HORA` en `.env`). Tocar el aviso abre el clip.
+
+Lo que hay que hacer una vez:
+
+1. En `app/`: `npx eas-cli@latest init` (crea el proyecto gratis en expo.dev y anota su número en `app.json`). Sin esto la app dice "se compiló sin eas init".
+2. **iPhone:** al compilar con EAS, contestá que sí cuando pregunta por las notificaciones push; crea solo la clave de Apple.
+3. **Android:** crear un proyecto gratis en [Firebase](https://console.firebase.google.com), agregar una app Android con `com.elperezosodigital.vigilancia`, bajar `google-services.json` y ponerlo en `app/` (no se sube al repo). Después subir la clave de cuenta de servicio a expo.dev como dice [la guía de Expo](https://docs.expo.dev/push-notifications/fcm-credentials).
+
+En Android el aviso trae la foto. En iPhone por ahora llega solo con texto: la foto necesita una pieza nativa extra (Notification Service Extension) que dejamos para después de probar los avisos en tu iPhone.
+
+**Plan B mientras tanto:** *Avisos* tiene, para el admin, "Avisos de la página de Frigate": se pone un correo, Frigate se reinicia y después se instala la página de Frigate en el teléfono (Compartir > Agregar a inicio) y se activan sus notificaciones.
 
 ### Compilar para iPhone y iPad (TestFlight)
 
@@ -229,6 +250,7 @@ Cada cambio que se sube a GitHub corre la prueba (pestaña *Actions* del repo):
 
 - **Server**: valida `docker-compose.yml` y la configuración inicial con el mismo Frigate 0.18, y levanta Frigate, Wyze Bridge y Eufy Bridge de verdad para ver que arrancan, que la interfaz pide clave y que guardar nombres y grupos como lo hace la app funciona.
 - **Server Windows**: corre `instalar.ps1` en Windows (PowerShell 5.1 y 7) y lo revisa con PSScriptAnalyzer. Los runners Windows de GitHub no pueden correr los contenedores Linux, así que el arranque real se prueba en Linux, que es lo mismo que Docker Desktop corre por dentro.
+- **Avisos**: el programa de avisos arranca, lee las alertas de Frigate, rechaza pedidos sin sesión, registra un teléfono, guarda sus ajustes, arma un aviso de prueba (sin mandarlo) y cuenta el resumen del día. También que la búsqueda por descripción responde "apagada" de fábrica.
 - **App**: tipos, paquete para iOS y Android, el APK de Android y la app de iPhone y iPad compilada para el simulador. El APK queda para bajar 14 días en la prueba (Actions > la prueba > *vigilancia-android-apk*), sirve para probar pero no está firmado con una clave tuya.
 
 Lo que la prueba no cubre son las cámaras reales y las cuentas de Wyze y Eufy: eso solo se ve en el server.

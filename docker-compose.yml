@@ -41,6 +41,24 @@ services:
     # Frigate lo lee por dentro de Docker en rtsp://wyze-bridge:8554/<nombre>,
     # así que no hace falta publicar el 8554 del bridge.
 
+  avisos:
+    # Manda las alertas de Frigate a los teléfonos (servicio de avisos de Expo -> Apple y Google).
+    image: node:22-alpine
+    container_name: avisos
+    restart: unless-stopped
+    command: ["node", "/app/server.js"]
+    environment:
+      - TZ=${TZ:-America/New_York}                    # hora del resumen diario y de las horas de silencio
+      - EXPO_ACCESS_TOKEN=${EXPO_ACCESS_TOKEN:-}
+      - AVISOS_RESUMEN_HORA=${AVISOS_RESUMEN_HORA:-20}
+      - AVISOS_PRUEBA=${AVISOS_PRUEBA:-0}
+    volumes:
+      - ./avisos:/app:ro
+      - ./avisos-datos:/data     # teléfonos registrados y sus ajustes
+    ports:
+      - "127.0.0.1:5010:5010"    # solo desde el server; Tailscale lo publica en /avisos
+    depends_on: [frigate]
+
   eufy-bridge:
     image: ghcr.io/mega-yfue/ha-eufy-sdk-bridge:latest
     container_name: eufy-bridge
