@@ -135,6 +135,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   buttonBusy: { opacity: 0.7 },
-  buttonText: { color: brand.crema, fontFamily: fonts.digital, fontSize: 16, letterSpacing: 1 },
+  buttonText: { color: brand.crema, fontFamily: fonts.display, fontSize: 18, letterSpacing: 2 },
   footer: { color: brand.crema, opacity: 0.85, textAlign: 'center', marginTop: 18, fontSize: 12 },
 });
