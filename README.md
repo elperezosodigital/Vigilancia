@@ -216,6 +216,10 @@ En Android el aviso trae la foto. En iPhone por ahora llega solo con texto: la f
 
 **Plan B mientras tanto:** *Avisos* tiene, para el admin, "Avisos de la página de Frigate": se pone un correo, Frigate se reinicia y después se instala la página de Frigate en el teléfono (Compartir > Agregar a inicio) y se activan sus notificaciones.
 
+### Compilar desde GitHub (sin la Mac)
+
+En el repo: *Actions > Compilar la app > Run workflow*. Compila en Expo con el secreto `EXPO_TOKEN`; el enlace al APK queda en el resumen. Para que suba solo a TestFlight necesita, una vez, estos secretos del repo (*Settings > Secrets and variables > Actions*): `ASC_APP_ID` (el *Apple ID* numérico de la app en App Store Connect > App Information), `ASC_API_KEY_ID`, `ASC_ISSUER_ID` y `ASC_API_KEY_P8` (el texto completo del archivo .p8 de App Store Connect > Users and Access > Integrations > App Store Connect API). Con *solo-testflight* sube la última compilación sin compilar de nuevo.
+
 ### Compilar para iPhone y iPad (TestFlight)
 
 > El repo usa el formato SHA-256 de git y EAS solo acepta el formato viejo, así que **todos** los comandos `eas build`, `eas submit` y `eas update` van con estas dos variables, desde la carpeta `app` (si no, falla con *"gitCommitHash" length must be 40 characters long*):
