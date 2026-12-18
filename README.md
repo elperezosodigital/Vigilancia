@@ -39,7 +39,6 @@ Lo que falta depende de cosas que solo vos tenés:
 - [ ] **Server Windows:** correr `preparar-server.ps1` (instala todo y baja el repo) y después `instalar.ps1` (secciones 1 y 3).
 - [ ] **Claves en `.env`:** cuenta Wyze con API ID y API Key, cuenta Eufy aparte con las 2 solares compartidas, usuario y clave del DVR Hikvision.
 - [ ] **Cámaras reales en `config.yml`:** cambiar las de ejemplo por las tuyas, con sus IP, canales, nombres del Wyze Bridge y números de serie de las Eufy (sección 4).
-- [ ] **IP de Tailscale del server** en `config.yml` (reemplaza `100.64.0.10`).
 - [ ] **Código de verificación de Eufy** la primera vez (sección 4).
 - [ ] **DVR Hikvision:** si no está en la misma red que el server, poner en ese sitio un equipo con Tailscale (sección 2).
 - [ ] **TestFlight:** cuenta de Apple Developer y compilar con EAS o Xcode (sección 5). Si usás otro identificador de app, cambiarlo en `app/app.json`.
@@ -59,7 +58,6 @@ Lo que falta depende de cosas que solo vos tenés:
 2. Abrí **Docker Desktop** una vez, aceptá los términos y en Settings > General marcá *Start Docker Desktop when you sign in*.
 3. Abrí **Tailscale** y entrá con tu cuenta.
 3. En la consola de Tailscale (login.tailscale.com > DNS) activá **MagicDNS** y **HTTPS Certificates**.
-4. Anotá la IP de Tailscale del server (empieza con `100.`). La vas a usar en el paso 3.
 
 ## 2. Unir las locaciones que lo necesitan
 
@@ -107,9 +105,10 @@ Completá en `.env`:
 
 Después abrí `config\config.yml` y:
 
-1. Cambiá `100.64.0.10` por la IP de Tailscale del server.
-2. Reemplazá las cámaras de ejemplo por las tuyas (ver sección 4).
-3. Armá los grupos en `camera_groups`, uno por locación.
+1. Reemplazá las cámaras de ejemplo por las tuyas (ver sección 4).
+2. Armá los grupos en `camera_groups`, uno por locación.
+
+La IP de Tailscale del server no hace falta ponerla: `instalar.ps1` la busca sola y la guarda en `.env`.
 
 Si querés guardar las grabaciones en otro disco, cambiá en `docker-compose.yml` la línea `./media:/media/frigate` por, por ejemplo, `D:/Vigilancia/media:/media/frigate`.
 

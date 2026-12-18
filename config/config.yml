@@ -95,12 +95,9 @@ go2rtc:
     # casa_eufy:
     #   - rtsp://{FRIGATE_EUFY_USER}:{FRIGATE_EUFY_PASS}@192.168.1.40/live0
 
-  # Video en vivo por WebRTC desde la app y desde afuera (Tailscale).
-  # Cambiá 100.64.0.10 por la IP de Tailscale del server (empieza con 100.).
-  webrtc:
-    candidates:
-      - 100.64.0.10:8555
-      - stun:8555
+  # Video en vivo por WebRTC desde la app (Tailscale): la IP de Tailscale del server
+  # la pone instalar.ps1 en .env (FRIGATE_GO2RTC_WEBRTC_CANDIDATE_INTERNAL), así no
+  # queda escrita en el repo. Frigate la usa sola si acá no hay "webrtc: candidates".
 
 # ---------------------------------------------------------------------------
 # Cámaras. Cada una lee de go2rtc (127.0.0.1:8554) para no abrir otra conexión.

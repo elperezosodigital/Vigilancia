@@ -79,10 +79,25 @@ Write-Paso 'Validando docker-compose.yml'
 docker compose config --quiet
 if ($LASTEXITCODE -ne 0) { Stop-ConError 'docker-compose.yml tiene un error.' }
 
-Write-Paso 'Validando config\config.yml'
-$config = Get-Content 'config\config.yml' -Raw
-if ($config -match '100\.64\.0\.10' -and -not $SoloRevisar) {
-    Write-Host 'Ojo: config.yml todavía tiene la IP de ejemplo 100.64.0.10. Poné la IP de Tailscale del server.' -ForegroundColor Yellow
+Write-Paso 'IP de Tailscale para el video en vivo'
+$ipTailscale = $null
+if (Get-Command tailscale -ErrorAction SilentlyContinue) {
+    $ipTailscale = (& tailscale ip -4 2>$null | Select-Object -First 1)
+    if ($ipTailscale) { $ipTailscale = $ipTailscale.Trim() }
+}
+if ($ipTailscale -match '^100\.\d+\.\d+\.\d+$') {
+    $clave = 'FRIGATE_GO2RTC_WEBRTC_CANDIDATE_INTERNAL'
+    $valor = "${ipTailscale}:8555"
+    $lineas = @(Get-Content '.env')
+    if ($lineas -match "^$clave=") {
+        $lineas = $lineas -replace "^$clave=.*", "$clave=$valor"
+    } else {
+        $lineas += "$clave=$valor"
+    }
+    [IO.File]::WriteAllLines((Join-Path $PWD '.env'), [string[]]$lineas, (New-Object Text.UTF8Encoding $false))
+    Write-Host "Usando $valor"
+} elseif (-not $SoloRevisar) {
+    Write-Host 'No encontré la IP de Tailscale. Abrí Tailscale, entrá con tu cuenta y corré el script de nuevo.' -ForegroundColor Yellow
 }
 foreach ($carpeta in @('media', 'wyze-bridge', 'eufy-bridge')) {
     if (-not (Test-Path $carpeta)) { New-Item -ItemType Directory -Path $carpeta | Out-Null }
