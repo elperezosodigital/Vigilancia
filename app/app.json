@@ -117,6 +117,10 @@
         "projectId": "b7ca3a82-b71e-481c-985d-5e5290dec3be"
       }
     },
-    "owner": "el-perezoso-digital"
+    "owner": "el-perezoso-digital",
+    "platforms": [
+      "ios",
+      "android"
+    ]
   }
 }
