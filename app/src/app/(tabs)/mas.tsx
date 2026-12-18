@@ -1,0 +1,114 @@
+import { router } from 'expo-router';
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+
+import { useLock } from '../../lib/lock';
+import { useSession } from '../../lib/session';
+import { useSetup } from '../../lib/setup';
+import { colors } from '../../lib/theme';
+
+// Ajustes. Lo que solo puede hacer el admin (Editar, Usuarios, Frigate completo)
+// no aparece para los usuarios de una locación.
+export default function Mas() {
+  const { session, signOut } = useSession();
+  const { setup } = useSetup();
+  const lock = useLock();
+  const isAdmin = !!setup?.isAdmin;
+
+  const toggleLock = async (on: boolean) => {
+    if (!lock.available) {
+      Alert.alert('No disponible', 'Este teléfono no tiene Face ID ni huella configurados.');
+      return;
+    }
+    await lock.setEnabled(on);
+  };
+
+  return (
+    <ScrollView style={styles.flex} contentContainerStyle={styles.content}>
+      {isAdmin ? (
+        <>
+          <Text style={styles.section}>Cámaras</Text>
+          <Row title="Nombres y grupos" note="Renombrar cámaras y armar locaciones" onPress={() => router.push('/editar')} />
+          <Row title="Usuarios" note="Accesos por locación, solo para mirar" onPress={() => router.push('/usuarios')} />
+          <Row title="Frigate completo" note="La página de Frigate, para ajustes avanzados" onPress={() => router.push('/frigate')} />
+        </>
+      ) : null}
+
+      <Text style={styles.section}>Seguridad</Text>
+      <View style={styles.row}>
+        <View style={styles.flex1}>
+          <Text style={styles.title}>Pedir Face ID o huella</Text>
+          <Text style={styles.note}>Al abrir la app y al volver después de 30 segundos</Text>
+        </View>
+        <Switch
+          value={lock.enabled}
+          onValueChange={toggleLock}
+          trackColor={{ true: colors.accent, false: colors.border }}
+          thumbColor={colors.text}
+        />
+      </View>
+
+      <Text style={styles.section}>Cuenta</Text>
+      <View style={styles.row}>
+        <View style={styles.flex1}>
+          <Text style={styles.title}>{setup?.profile.username ?? session?.user}</Text>
+          <Text style={styles.note}>
+            {isAdmin ? 'Administrador' : `Ve ${setup?.cameras.length ?? 0} cámaras`} · {session?.server.replace(/^https?:\/\//, '')}
+          </Text>
+        </View>
+      </View>
+      <Pressable
+        style={styles.row}
+        onPress={() =>
+          Alert.alert('Cerrar sesión', 'Vas a tener que poner la clave de nuevo para entrar.', [
+            { text: 'Cancelar', style: 'cancel' },
+            {
+              text: 'Cerrar sesión',
+              style: 'destructive',
+              onPress: async () => {
+                await signOut();
+                router.replace('/login');
+              },
+            },
+          ])
+        }
+      >
+        <Text style={[styles.title, styles.danger]}>Cerrar sesión</Text>
+      </Pressable>
+      <Text style={styles.footer}>Vigilancia · hecho por El Perezoso Digital</Text>
+    </ScrollView>
+  );
+}
+
+function Row(props: { title: string; note?: string; onPress: () => void }) {
+  return (
+    <Pressable style={styles.row} onPress={props.onPress}>
+      <View style={styles.flex1}>
+        <Text style={styles.title}>{props.title}</Text>
+        {props.note ? <Text style={styles.note}>{props.note}</Text> : null}
+      </View>
+      <Text style={styles.arrow}>›</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1, backgroundColor: colors.bg },
+  flex1: { flex: 1 },
+  content: { paddingBottom: 40, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  section: { color: colors.muted, fontWeight: '800', fontSize: 13, paddingHorizontal: 16, paddingTop: 20, paddingBottom: 6 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+    backgroundColor: colors.panel,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  title: { color: colors.text, fontSize: 16 },
+  note: { color: colors.muted, fontSize: 12, marginTop: 2 },
+  arrow: { color: colors.muted, fontSize: 22 },
+  danger: { color: colors.danger, fontWeight: '700' },
+  footer: { color: colors.muted, fontSize: 12, textAlign: 'center', marginTop: 24 },
+});

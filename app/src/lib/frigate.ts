@@ -23,9 +23,18 @@ export type Group = {
   icon?: string;
 };
 
+export type Profile = {
+  username: string;
+  role: string; // admin, viewer o un rol por locación (loc_...)
+  allowedCameras: string[];
+};
+
 export type FrigateSetup = {
   cameras: Camera[];
   groups: Group[];
+  profile: Profile;
+  isAdmin: boolean;
+  roles: Record<string, string[]>; // roles por locación que existen en el server
 };
 
 export class AuthError extends Error {}
@@ -71,22 +80,25 @@ type RawConfig = {
   >;
   camera_groups?: Record<string, { cameras?: string[] | string; order?: number; icon?: string }>;
   go2rtc?: { streams?: Record<string, unknown> };
+  auth?: { roles?: Record<string, string[]> };
 };
 
 export async function loadSetup(session: Session): Promise<FrigateSetup> {
-  const res = await fetch(`${session.server}/api/config`, {
-    credentials: 'include',
-    // Frigate guarda las respuestas 5 segundos; así se ven al instante los cambios de Editar.
-    headers: { ...authHeaders(session), 'X-Cache-Bypass': '1' },
-  });
-  if (res.status === 401 || res.status === 403) throw new AuthError('La sesión venció');
-  if (!res.ok) throw new Error(`El server respondió ${res.status}`);
-  const config = (await res.json()) as RawConfig;
+  const [config, rawProfile] = await Promise.all([
+    api<RawConfig>(session, '/api/config', { fresh: true }),
+    api<{ username?: string; role?: string; allowed_cameras?: string[] }>(session, '/api/profile', { fresh: true }),
+  ]);
+  const profile: Profile = {
+    username: rawProfile.username ?? session.user,
+    role: rawProfile.role ?? 'viewer',
+    allowedCameras: rawProfile.allowed_cameras ?? Object.keys(config.cameras ?? {}),
+  };
+  const allowed = new Set(profile.allowedCameras);
 
   const streamNames = new Set(Object.keys(config.go2rtc?.streams ?? {}));
   const cameras: Camera[] = Object.entries(config.cameras ?? {})
     // Las apagadas solo se muestran si tienen stream en go2rtc para verlas en vivo.
-    .filter(([name, c]) => c.enabled !== false || streamNames.has(name))
+    .filter(([name, c]) => allowed.has(name) && (c.enabled !== false || streamNames.has(name)))
     .map(([name, c]) => {
       const streams = Object.values(c.live?.streams ?? {});
       return {
@@ -109,7 +121,10 @@ export async function loadSetup(session: Session): Promise<FrigateSetup> {
     })
     .filter((g) => g.cameras.length > 0);
 
-  return { cameras, groups };
+  const roles = Object.fromEntries(
+    Object.entries(config.auth?.roles ?? {}).filter(([r]) => r.startsWith(ROLE_PREFIX)),
+  );
+  return { cameras, groups, profile, isAdmin: profile.role === 'admin', roles };
 }
 
 export class PermissionError extends Error {}
@@ -123,6 +138,7 @@ export async function saveLayout(
   names: Record<string, string>,
   groups: Group[],
   originalGroups: string[],
+  roles: Record<string, string[]> = {},
 ): Promise<void> {
   const camerasData: Record<string, { friendly_name: string | null }> = {};
   for (const cam of cameras) {
@@ -142,6 +158,13 @@ export async function saveLayout(
 
   const configData: Record<string, unknown> = { camera_groups: groupsData };
   if (Object.keys(camerasData).length) configData.cameras = camerasData;
+  // Los usuarios de una locación ven las cámaras de su grupo: si el grupo cambia, su rol también.
+  const rolesData: Record<string, string[]> = {};
+  for (const g of groups) {
+    const role = roleForGroup(g.name);
+    if (roles[role] && g.cameras.length) rolesData[role] = g.cameras;
+  }
+  if (Object.keys(rolesData).length) configData.auth = { roles: rolesData };
 
   const res = await fetch(`${session.server}/api/config/set`, {
     method: 'PUT',
@@ -176,4 +199,238 @@ export function groupNameProblem(name: string, others: string[]): string | null 
 
 export function snapshotUrl(session: Session, camera: string, height: number, stamp: number): string {
   return `${session.server}/api/${encodeURIComponent(camera)}/latest.jpg?h=${height}&t=${stamp}`;
+}
+
+// ---------------------------------------------------------------------------
+// Pedidos genéricos a la API de Frigate 0.18 (rutas leídas del código de la versión).
+// ---------------------------------------------------------------------------
+
+type ApiOptions = { method?: string; body?: unknown; fresh?: boolean; timeoutMs?: number };
+
+export async function api<T>(session: Session, path: string, opts: ApiOptions = {}): Promise<T> {
+  const headers: Record<string, string> = { ...authHeaders(session) };
+  // Frigate guarda las respuestas 5 segundos; "fresh" pide la versión al día.
+  if (opts.fresh) headers['X-Cache-Bypass'] = '1';
+  if (opts.method && opts.method !== 'GET') headers['X-CSRF-TOKEN'] = '1';
+  if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 15000);
+  let res: Response;
+  try {
+    res = await fetch(`${session.server}${path}`, {
+      method: opts.method ?? 'GET',
+      credentials: 'include',
+      headers,
+      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+  if (res.status === 401) throw new AuthError('La sesión venció');
+  if (res.status === 403) throw new PermissionError('Este usuario no tiene permiso para esto.');
+  const text = await res.text();
+  let json: unknown = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    json = null;
+  }
+  if (!res.ok) {
+    const msg = (json as { message?: string } | null)?.message;
+    throw new Error(msg || `El server respondió ${res.status}`);
+  }
+  return json as T;
+}
+
+// Sirve para el aviso de conexión: responde rápido si el server está al alcance.
+export async function ping(session: Session): Promise<boolean> {
+  try {
+    const res = await fetch(`${session.server}/api/version`, { headers: authHeaders(session), credentials: 'include' });
+    return res.status < 500;
+  } catch {
+    return false;
+  }
+}
+
+// --- Revisión de eventos (alertas y detecciones) ---
+
+export type Severity = 'alert' | 'detection';
+
+export type ReviewItem = {
+  id: string;
+  camera: string;
+  start_time: number;
+  end_time: number | null;
+  severity: Severity;
+  thumb_path: string;
+  has_been_reviewed: boolean;
+  data: { objects?: string[]; audio?: string[]; zones?: string[]; detections?: string[] };
+};
+
+export type ReviewQuery = {
+  severity?: Severity;
+  reviewed?: 0 | 1;
+  cameras?: string[];
+  labels?: string[];
+  after?: number;
+  before?: number;
+  limit?: number;
+};
+
+export async function fetchReviews(session: Session, q: ReviewQuery): Promise<ReviewItem[]> {
+  const params = new URLSearchParams();
+  if (q.severity) params.set('severity', q.severity);
+  if (q.reviewed !== undefined) params.set('reviewed', String(q.reviewed));
+  if (q.cameras?.length) params.set('cameras', q.cameras.join(','));
+  if (q.labels?.length) params.set('labels', q.labels.join(','));
+  if (q.after) params.set('after', String(Math.floor(q.after)));
+  if (q.before) params.set('before', String(Math.ceil(q.before)));
+  params.set('limit', String(q.limit ?? 200));
+  const items = await api<ReviewItem[]>(session, `/api/review?${params.toString()}`, { fresh: true });
+  return items ?? [];
+}
+
+export async function markReviewed(session: Session, ids: string[], reviewed = true): Promise<void> {
+  if (!ids.length) return;
+  // Frigate acepta lotes; se mandan de a 100 para no armar pedidos enormes.
+  for (let i = 0; i < ids.length; i += 100) {
+    await api(session, '/api/reviews/viewed', { method: 'POST', body: { ids: ids.slice(i, i + 100), reviewed } });
+  }
+}
+
+export function reviewThumbUrl(session: Session, item: ReviewItem): string {
+  return `${session.server}/${item.thumb_path.replace(/^\/media\/frigate\//, '')}`;
+}
+
+export function reviewClipUrl(session: Session, id: string): string {
+  return `${session.server}/api/review/${encodeURIComponent(id)}/clip.mp4`;
+}
+
+export function rangeClipUrl(session: Session, camera: string, start: number, end: number): string {
+  return `${session.server}/api/${encodeURIComponent(camera)}/start/${Math.floor(start)}/end/${Math.ceil(end)}/clip.mp4`;
+}
+
+export function frameUrl(session: Session, camera: string, time: number): string {
+  return `${session.server}/api/${encodeURIComponent(camera)}/recordings/${time.toFixed(2)}/snapshot.jpg`;
+}
+
+export function vodUrl(session: Session, camera: string, start: number, end: number): string {
+  return `${session.server}/vod/${encodeURIComponent(camera)}/start/${Math.floor(start)}/end/${Math.ceil(end)}/master.m3u8`;
+}
+
+const LABELS: Record<string, string> = {
+  person: 'Persona',
+  car: 'Auto',
+  truck: 'Camión',
+  motorcycle: 'Moto',
+  bicycle: 'Bici',
+  dog: 'Perro',
+  cat: 'Gato',
+};
+
+export function labelName(label: string): string {
+  return LABELS[label] ?? label;
+}
+
+// --- Estado del server ---
+
+export type Stats = {
+  cameras?: Record<string, { camera_fps?: number; detection_fps?: number; process_fps?: number }>;
+  cpu_usages?: Record<string, { cpu?: string; mem?: string }>;
+  detectors?: Record<string, { inference_speed?: number }>;
+  service?: {
+    uptime?: number;
+    version?: string;
+    storage?: Record<string, { total?: number; used?: number; free?: number }>;
+  };
+};
+
+export function fetchStats(session: Session): Promise<Stats> {
+  return api<Stats>(session, '/api/stats', { fresh: true });
+}
+
+// --- Usuarios (solo admin) ---
+
+export type FrigateUser = { username: string; role: string };
+export const ROLE_PREFIX = 'loc_';
+
+// Nombre del rol de Frigate para una locación: solo letras, números y guion bajo.
+export function roleForGroup(group: string): string {
+  const slug = group
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return `${ROLE_PREFIX}${slug || 'grupo'}`;
+}
+
+export function listUsers(session: Session): Promise<FrigateUser[]> {
+  return api<FrigateUser[]>(session, '/api/users', { fresh: true });
+}
+
+export async function createUser(
+  session: Session,
+  username: string,
+  password: string,
+  access: { kind: 'all' } | { kind: 'group'; group: Group },
+): Promise<void> {
+  let role = 'viewer';
+  if (access.kind === 'group') {
+    role = roleForGroup(access.group.name);
+    // El rol tiene que existir en el config antes de crear el usuario.
+    await api(session, '/api/config/set', {
+      method: 'PUT',
+      body: { requires_restart: 0, config_data: { auth: { roles: { [role]: access.group.cameras } } } },
+    });
+  }
+  await api(session, '/api/users', { method: 'POST', body: { username, password, role } });
+}
+
+export async function deleteUser(session: Session, username: string): Promise<void> {
+  await api(session, `/api/users/${encodeURIComponent(username)}`, { method: 'DELETE' });
+}
+
+// --- Grabaciones de una cámara ---
+
+export type RecordingSegment = { start_time: number; end_time: number; motion?: number; objects?: number };
+
+export async function fetchRecordings(
+  session: Session,
+  camera: string,
+  after: number,
+  before: number,
+): Promise<RecordingSegment[]> {
+  const q = `after=${Math.floor(after)}&before=${Math.ceil(before)}`;
+  return (await api<RecordingSegment[]>(session, `/api/${encodeURIComponent(camera)}/recordings?${q}`, { fresh: true })) ?? [];
+}
+
+// El video de una hora junta solo los pedazos grabados, así que el segundo N del
+// video no siempre es "inicio + N". Estas funciones pasan de uno a otro.
+export function makeTimeMap(segments: RecordingSegment[], start: number, end: number) {
+  const parts = segments
+    .map((s) => ({ a: Math.max(s.start_time, start), b: Math.min(s.end_time, end) }))
+    .filter((p) => p.b > p.a);
+  return {
+    parts,
+    toAbsolute(t: number): number {
+      let acc = 0;
+      for (const p of parts) {
+        const len = p.b - p.a;
+        if (t <= acc + len) return p.a + (t - acc);
+        acc += len;
+      }
+      return parts.length ? parts[parts.length - 1].b : start + t;
+    },
+    toPlayer(abs: number): number {
+      let acc = 0;
+      for (const p of parts) {
+        if (abs < p.a) return acc;
+        if (abs <= p.b) return acc + (abs - p.a);
+        acc += p.b - p.a;
+      }
+      return acc;
+    },
+  };
 }

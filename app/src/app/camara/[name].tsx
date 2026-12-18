@@ -1,9 +1,10 @@
 import { Redirect, Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
-import { loadSetup, type Camera } from '../../lib/frigate';
+import { type Camera } from '../../lib/frigate';
+import { useSetup } from '../../lib/setup';
 import { playerHtml } from '../../lib/player';
 import { useSession } from '../../lib/session';
 import { colors } from '../../lib/theme';
@@ -11,14 +12,14 @@ import { colors } from '../../lib/theme';
 export default function LiveCamera() {
   const { name } = useLocalSearchParams<{ name: string }>();
   const { session } = useSession();
-  const [camera, setCamera] = useState<Camera | null>(null);
-
-  useEffect(() => {
-    if (!session || !name) return;
-    loadSetup(session)
-      .then((s) => setCamera(s.cameras.find((c) => c.name === name) ?? { name, label: name, liveStream: name, liveOnly: false, customName: '' }))
-      .catch(() => setCamera({ name, label: name, liveStream: name, liveOnly: false, customName: '' }));
-  }, [session, name]);
+  const { setup } = useSetup();
+  const camera: Camera | null = useMemo(
+    () =>
+      name
+        ? (setup?.cameras.find((c) => c.name === name) ?? { name, label: name, liveStream: name, liveOnly: false, customName: '' })
+        : null,
+    [setup, name],
+  );
 
   const source = useMemo(
     () =>

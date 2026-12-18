@@ -111,6 +111,34 @@ jobs:
           body='{"requires_restart":0,"config_data":{"camera_groups":{"Finca de prueba":null,"Casa":{"cameras":["sala"],"icon":"generic","order":1}}}}'
           curl -sk -b jar -X PUT -H 'Content-Type: application/json' -H 'X-CSRF-TOKEN: 1' -d "$body" $base/api/config/set | grep -q '"success":true'
           curl -sk -b jar -H 'X-Cache-Bypass: 1' $base/api/config | python3 -c "import json,sys; g=json.load(sys.stdin)['camera_groups']; assert list(g)==['Casa'] and g['Casa']['cameras']==['sala'], g; print('Borrar y cambiar grupo: OK')"
+      - name: Lo que usa la app (Revisar, Estado, Grabaciones y usuarios por locación)
+        run: |
+          pass=$(docker compose logs frigate | grep -o 'Password: [0-9a-f]*' | head -1 | cut -d' ' -f2)
+          base=https://127.0.0.1:8971
+          h=(-H 'X-CSRF-TOKEN: 1' -H 'Content-Type: application/json' -H 'X-Cache-Bypass: 1')
+          curl -sk -c jar "${h[@]}" -d "{\"user\":\"admin\",\"password\":\"$pass\"}" -o /dev/null $base/api/login
+          get() { curl -sfk -b "$1" -H 'X-Cache-Bypass: 1' "$base$2"; }
+          get jar /api/profile | python3 -c "import json,sys; p=json.load(sys.stdin); assert p['role']=='admin', p; print('profile admin OK')"
+          now=$(date +%s); ayer=$((now-86400))
+          get jar "/api/review?severity=alert&reviewed=0&after=$ayer&limit=100" | python3 -c "import json,sys; assert isinstance(json.load(sys.stdin), list); print('review OK')"
+          get jar "/api/review?cameras=sala&labels=person,car&after=$ayer&limit=10" | python3 -c "import json,sys; assert isinstance(json.load(sys.stdin), list); print('review con filtros OK')"
+          get jar /api/stats | python3 -c "import json,sys; s=json.load(sys.stdin); assert 'sala' in s['cameras'] and 'service' in s, list(s); print('stats OK', list(s['service'].get('storage',{})))"
+          get jar "/api/sala/recordings?after=$ayer&before=$now" | python3 -c "import json,sys; assert isinstance(json.load(sys.stdin), list); print('recordings OK')"
+          get jar /api/users | python3 -c "import json,sys; u=json.load(sys.stdin); assert any(x['username']=='admin' for x in u), u; print('users OK')"
+          # Usuario que solo ve la locación "Casa" (como lo crea la app)
+          curl -sfk -b jar -X PUT "${h[@]}" -d '{"requires_restart":0,"config_data":{"auth":{"roles":{"loc_casa":["sala"]}}}}' $base/api/config/set >/dev/null
+          curl -sfk -b jar -X POST "${h[@]}" -d '{"username":"prueba.casa","password":"una-clave-larga-123","role":"loc_casa"}' $base/api/users
+          echo
+          curl -sfk -b jar -X POST "${h[@]}" -d '{"username":"prueba.todo","password":"una-clave-larga-123","role":"viewer"}' $base/api/users
+          echo
+          curl -sk -c jar2 "${h[@]}" -d '{"user":"prueba.casa","password":"una-clave-larga-123"}' -o /dev/null -w 'login usuario de locación %{http_code}\n' $base/api/login
+          get jar2 /api/profile | python3 -c "import json,sys; p=json.load(sys.stdin); assert p['role']=='loc_casa' and p['allowed_cameras']==['sala'], p; print('solo ve sala: OK')"
+          code=$(curl -sk -b jar2 -o /dev/null -w '%{http_code}' $base/api/users); echo "usuarios para no admin: $code"; test "$code" = "403"
+          code=$(curl -sk -b jar2 -o /dev/null -w '%{http_code}' "$base/api/adelante/latest.jpg?h=100"); echo "cámara ajena: $code"; test "$code" = "403"
+          get jar2 "/api/review?after=$ayer&limit=10" >/dev/null && echo 'review para usuario de locación OK'
+          curl -sfk -b jar -X DELETE -H 'X-CSRF-TOKEN: 1' $base/api/users/prueba.casa >/dev/null
+          curl -sfk -b jar -X DELETE -H 'X-CSRF-TOKEN: 1' $base/api/users/prueba.todo >/dev/null
+          get jar /api/users | python3 -c "import json,sys; u=[x['username'] for x in json.load(sys.stdin)]; assert 'prueba.casa' not in u, u; print('borrar usuarios OK')"
       - name: Puentes en marcha
         # Sin cuentas reales no se loguean en Wyze ni en Eufy (no les mandamos claves falsas).
         # Se prueba que cada programa arranca y lee su configuración.

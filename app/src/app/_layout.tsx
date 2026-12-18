@@ -3,10 +3,13 @@ import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
 
+import { ConnectionProvider } from '../lib/connection';
+import { LockProvider } from '../lib/lock';
 import { SessionProvider } from '../lib/session';
+import { SetupProvider } from '../lib/setup';
 import { colors, fonts } from '../lib/theme';
+import { UnreadProvider } from '../lib/unread';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -14,16 +17,6 @@ const theme = {
   ...DarkTheme,
   colors: { ...DarkTheme.colors, background: colors.bg, card: colors.panel, primary: colors.accent, border: colors.border },
 };
-
-// Encabezado de la pantalla principal: la mascota y "VIGILANCIA" con la letra del logo.
-function BrandTitle() {
-  return (
-    <View style={styles.brand}>
-      <Image source={require('../../assets/marca/mascota-96.png')} style={styles.mascot} />
-      <Text style={styles.brandText}>VIGILANCIA</Text>
-    </View>
-  );
-}
 
 export default function RootLayout() {
   const [loaded, failed] = useFonts({
@@ -40,30 +33,35 @@ export default function RootLayout() {
 
   return (
     <SessionProvider>
-      <ThemeProvider value={theme}>
-        <StatusBar style="light" />
-        <Stack
-          screenOptions={{
-            headerStyle: { backgroundColor: colors.panel },
-            headerTintColor: colors.text,
-            headerTitleStyle: { fontFamily: fonts.display, fontSize: 18 },
-            headerTitleAlign: 'left',
-            contentStyle: { backgroundColor: colors.bg },
-          }}
-        >
-          <Stack.Screen name="index" options={{ headerTitle: () => <BrandTitle /> }} />
-          <Stack.Screen name="login" options={{ headerShown: false }} />
-          <Stack.Screen name="camara/[name]" options={{ title: '' }} />
-          <Stack.Screen name="editar" options={{ title: 'Editar' }} />
-          <Stack.Screen name="grabaciones" options={{ title: 'Grabaciones' }} />
-        </Stack>
-      </ThemeProvider>
+      <ConnectionProvider>
+        <SetupProvider>
+          <UnreadProvider>
+            <ThemeProvider value={theme}>
+              <LockProvider>
+                <StatusBar style="light" />
+                <Stack
+                  screenOptions={{
+                    headerStyle: { backgroundColor: colors.panel },
+                    headerTintColor: colors.text,
+                    headerTitleStyle: { fontFamily: fonts.display, fontSize: 18 },
+                    headerBackTitle: 'Volver',
+                    contentStyle: { backgroundColor: colors.bg },
+                  }}
+                >
+                  <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+                  <Stack.Screen name="login" options={{ headerShown: false }} />
+                  <Stack.Screen name="camara/[name]" options={{ title: '' }} />
+                  <Stack.Screen name="evento/[id]" options={{ title: 'Evento' }} />
+                  <Stack.Screen name="grabacion/[name]" options={{ title: 'Grabación' }} />
+                  <Stack.Screen name="editar" options={{ title: 'Editar' }} />
+                  <Stack.Screen name="usuarios" options={{ title: 'Usuarios' }} />
+                  <Stack.Screen name="frigate" options={{ title: 'Frigate' }} />
+                </Stack>
+              </LockProvider>
+            </ThemeProvider>
+          </UnreadProvider>
+        </SetupProvider>
+      </ConnectionProvider>
     </SessionProvider>
   );
 }
-
-const styles = StyleSheet.create({
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  mascot: { width: 30, height: 30, resizeMode: 'contain' },
-  brandText: { color: colors.text, fontFamily: fonts.display, fontSize: 17 },
-});

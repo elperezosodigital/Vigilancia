@@ -23,6 +23,7 @@ import {
   type Group,
 } from '../lib/frigate';
 import { useSession } from '../lib/session';
+import { useSetup } from '../lib/setup';
 import { colors, fonts } from '../lib/theme';
 
 // Pantalla para cambiar los nombres de las cámaras y armar los grupos (locaciones).
@@ -34,7 +35,9 @@ let nextKey = 0;
 const newKey = () => `g${++nextKey}`;
 
 export default function Editar() {
-  const { session, refresh, signOut } = useSession();
+  const { session, refresh } = useSession();
+  const { reload: reloadSetup } = useSetup();
+  const [roles, setRoles] = useState<Record<string, string[]>>({});
   const [cameras, setCameras] = useState<Camera[] | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
   const [groups, setGroups] = useState<EditGroup[]>([]);
@@ -53,6 +56,7 @@ export default function Editar() {
       setNames(Object.fromEntries(setup.cameras.map((c) => [c.name, c.customName])));
       setGroups(setup.groups.map((g) => ({ ...g, key: newKey() })));
       setOriginalGroups(setup.groups.map((g) => g.name));
+      setRoles(setup.roles);
       setDirty(false);
     } catch (e) {
       setError(e instanceof AuthError ? 'La sesión venció. Volvé a entrar.' : 'No hay conexión con el server.');
@@ -136,13 +140,14 @@ export default function Editar() {
     setSaving(true);
     try {
       try {
-        await saveLayout(session, cameras, names, groups, originalGroups);
+        await saveLayout(session, cameras, names, groups, originalGroups, roles);
       } catch (e) {
         if (!(e instanceof AuthError)) throw e;
         const fresh = await refresh();
-        await saveLayout(fresh ?? session, cameras, names, groups, originalGroups);
+        await saveLayout(fresh ?? session, cameras, names, groups, originalGroups, roles);
       }
       setDirty(false);
+      await reloadSetup();
       router.back();
     } catch (e) {
       Alert.alert(
@@ -255,26 +260,6 @@ export default function Editar() {
             </View>
           ))}
 
-          <Text style={[styles.section, styles.spaced]}>Cuenta</Text>
-          <Text style={styles.help}>Conectado a {session?.server} como {session?.user}.</Text>
-          <Pressable
-            style={styles.button}
-            onPress={() =>
-              Alert.alert('Cerrar sesión', 'Vas a tener que poner la clave de nuevo para entrar.', [
-                { text: 'Cancelar', style: 'cancel' },
-                {
-                  text: 'Cerrar sesión',
-                  style: 'destructive',
-                  onPress: async () => {
-                    await signOut();
-                    router.replace('/login');
-                  },
-                },
-              ])
-            }
-          >
-            <Text style={[styles.buttonText, styles.danger]}>Cerrar sesión</Text>
-          </Pressable>
         </ScrollView>
       )}
     </KeyboardAvoidingView>

@@ -37,6 +37,14 @@
           "resizeMode": "contain",
           "backgroundColor": "#013A30"
         }
+      ],
+      "expo-video",
+      "expo-sharing",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Vigilancia usa Face ID para que solo vos puedas abrir las cámaras."
+        }
       ]
     ],
     "scheme": "vigilancia",
