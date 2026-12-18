@@ -32,6 +32,7 @@ jobs:
         run: |
           cp .env.example .env
           docker compose config --quiet
+          docker compose --profile eufy config --quiet
 
       - name: config.yml válido para Frigate 0.18
         run: |
@@ -64,8 +65,8 @@ jobs:
           cp .env.example .env
           sed -i 's/^FRIGATE_\(.*\)=$/FRIGATE_\1=prueba/' .env
           mkdir -p media wyze-bridge eufy-bridge
-          docker compose pull --quiet
-          docker compose up -d
+          docker compose --profile eufy pull --quiet
+          docker compose --profile eufy up -d
       - name: Frigate responde
         run: |
           for i in $(seq 1 60); do
@@ -92,11 +93,11 @@ jobs:
           test "$state" = "running"
           docker compose logs wyze-bridge | grep -q 'WebUI server starting'
           echo "wyze-bridge: panel web levantado"
-          docker compose logs eufy-bridge | grep -q 'EUFY_EMAIL and EUFY_PASSWORD are required'
+          docker compose --profile eufy logs eufy-bridge | grep -q 'EUFY_EMAIL and EUFY_PASSWORD are required'
           echo "eufy-bridge: arranca y pide la cuenta Eufy (correcto sin .env real)"
       - name: Registros
         if: always()
-        run: docker compose logs --tail 40
+        run: docker compose --profile eufy logs --tail 40
 
   server-windows:
     name: Server Windows (script de instalación)

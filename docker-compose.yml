@@ -45,6 +45,7 @@ services:
     image: ghcr.io/mega-yfue/ha-eufy-sdk-bridge:latest
     container_name: eufy-bridge
     restart: unless-stopped
+    profiles: [eufy]              # solo arranca si .env tiene cuenta Eufy (lo decide instalar.ps1)
     environment:
       - EUFY_EMAIL=${EUFY_EMAIL}
       - EUFY_PASSWORD=${EUFY_PASSWORD}

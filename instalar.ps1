@@ -55,10 +55,20 @@ if (-not (Test-Path '.env')) {
 }
 
 $faltan = @()
+$conEufy = $false
 foreach ($linea in Get-Content '.env') {
-    if ($linea -match '^(WYZE_EMAIL|WYZE_API_ID|WYZE_API_KEY|EUFY_EMAIL|EUFY_PASSWORD)=\s*$') {
+    if ($linea -match '^(WYZE_EMAIL|WYZE_API_ID|WYZE_API_KEY)=\s*$') {
         $faltan += $Matches[1]
     }
+    if ($linea -match '^EUFY_EMAIL=\s*\S') { $conEufy = $true }
+}
+# Eufy es opcional: el puente solo arranca si hay cuenta Eufy en .env.
+if ($conEufy) {
+    $env:COMPOSE_PROFILES = 'eufy'
+    Write-Host 'Cuenta Eufy encontrada: se va a levantar Eufy Bridge.'
+} else {
+    Remove-Item Env:COMPOSE_PROFILES -ErrorAction SilentlyContinue
+    Write-Host 'Sin cuenta Eufy en .env: Eufy Bridge queda apagado (las Eufy se siguen viendo en su app).'
 }
 if ($faltan.Count -gt 0) {
     $msg = "Faltan datos en .env: $($faltan -join ', ')"
@@ -109,6 +119,6 @@ if ($clave) {
 Write-Paso 'Listo'
 Write-Host 'Frigate:            https://localhost:8971'
 Write-Host 'Panel Wyze Bridge:  http://localhost:5080'
-Write-Host 'Panel Eufy (series): http://localhost:1984'
+if ($conEufy) { Write-Host 'Panel Eufy (series): http://localhost:1984' }
 Write-Host ''
 Write-Host 'Para entrar desde la app, corré una vez:  tailscale serve --bg https+insecure://localhost:8971'

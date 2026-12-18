@@ -151,7 +151,7 @@ rtsp://{FRIGATE_WYZE_RTSP_USER}:{FRIGATE_WYZE_RTSP_PASS}@IP-DE-LA-CAMARA/live
 rtsp://wyze-bridge:8554/nombre-de-la-camara
 ```
 
-**Eufy por internet (Eufy Bridge)**: no necesita nada en el sitio de las cámaras.
+**Eufy por internet (Eufy Bridge)**: es opcional y no necesita nada en el sitio de las cámaras. Si `EUFY_EMAIL` queda vacío en `.env`, el puente no arranca y las Eufy se siguen viendo solo en su app.
 
 1. Creá una cuenta Eufy nueva (otro correo) y, desde tu cuenta principal en la app Eufy, compartile las cámaras. Eufy permite una sola sesión por cuenta; si el bridge usa la misma que tu teléfono, se sacan uno al otro.
 2. Poné ese correo y clave en `.env` (`EUFY_EMAIL`, `EUFY_PASSWORD`, `EUFY_COUNTRY`).
