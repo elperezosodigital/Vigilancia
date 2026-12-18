@@ -1,0 +1,63 @@
+name: Compilar la app
+
+# Compila la app en los servidores de Expo (EAS Build) con el token EXPO_TOKEN,
+# sin usar la Mac. Se corre a mano desde Actions > Compilar la app > Run workflow.
+# iPhone: usa los certificados que ya guardó EAS y, si está la clave de App Store
+# Connect, la sube a TestFlight. Android: deja el enlace al APK en el resumen.
+
+on:
+  workflow_dispatch:
+    inputs:
+      plataforma:
+        description: 'Qué compilar'
+        type: choice
+        options: [todas, ios, android, ninguna]
+        default: todas
+      testflight:
+        description: 'Subir la de iPhone a TestFlight'
+        type: boolean
+        default: true
+
+concurrency:
+  group: compilar-app
+  cancel-in-progress: false
+
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: app
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      # El repo usa SHA-256 y EAS solo acepta SHA-1: se sube app/ sin git.
+      EAS_NO_VCS: '1'
+      EAS_PROJECT_ROOT: ${{ github.workspace }}/app
+    steps:
+      - name: Bajar el repo
+        working-directory: .
+        run: |
+          git clone -q --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git log -1 --format='%h %s'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalar
+        run: npm ci --no-audit --no-fund
+      - name: Últimas compilaciones
+        run: npx eas-cli@latest build:list --limit 6 --non-interactive
+      - name: Android (APK)
+        if: inputs.plataforma == 'todas' || inputs.plataforma == 'android'
+        run: |
+          npx eas-cli@latest build -p android --profile android-apk --non-interactive --wait --json > android.json
+          url=$(node -e "const b=require('./android.json');console.log(b[0].artifacts.buildUrl||b[0].artifacts.applicationArchiveUrl)")
+          echo "APK de Android: $url"
+          echo "### APK de Android" >> "$GITHUB_STEP_SUMMARY"
+          echo "$url" >> "$GITHUB_STEP_SUMMARY"
+      - name: iPhone y iPad
+        if: inputs.plataforma == 'todas' || inputs.plataforma == 'ios'
+        run: npx eas-cli@latest build -p ios --profile production --non-interactive --wait
+      - name: Subir a TestFlight
+        if: (inputs.plataforma == 'todas' || inputs.plataforma == 'ios') && inputs.testflight
+        run: npx eas-cli@latest submit -p ios --latest --non-interactive
