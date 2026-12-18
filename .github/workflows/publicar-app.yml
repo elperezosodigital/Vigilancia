@@ -24,6 +24,10 @@ jobs:
         working-directory: app
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      # El repo usa SHA-256 y EAS solo acepta códigos de commit SHA-1:
+      # se sube la carpeta app/ sin git.
+      EAS_NO_VCS: '1'
+      EAS_PROJECT_ROOT: ${{ github.workspace }}/app
     steps:
       - name: Bajar el repo
         working-directory: .

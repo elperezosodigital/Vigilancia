@@ -218,6 +218,13 @@ En Android el aviso trae la foto. En iPhone por ahora llega solo con texto: la f
 
 ### Compilar para iPhone y iPad (TestFlight)
 
+> El repo usa el formato SHA-256 de git y EAS solo acepta el formato viejo, así que **todos** los comandos `eas build`, `eas submit` y `eas update` van con estas dos variables, desde la carpeta `app` (si no, falla con *"gitCommitHash" length must be 40 characters long*):
+>
+> ```bash
+> export EAS_NO_VCS=1 EAS_PROJECT_ROOT="$PWD"
+> ```
+
+
 Necesitás la cuenta de Apple Developer. Desde la Mac:
 
 ```bash
