@@ -131,7 +131,7 @@ const styles = StyleSheet.create({
   content: { paddingBottom: 40, maxWidth: 900, width: '100%', alignSelf: 'center' },
   body: { paddingHorizontal: 16, gap: 6 },
   title: { color: colors.text, fontSize: 20, fontWeight: '800' },
-  sub: { color: colors.muted, fontSize: 14, textTransform: 'capitalize' },
+  sub: { color: colors.muted, fontSize: 14 },
   labels: { color: colors.accent, fontSize: 15, fontWeight: '700' },
   actions: { flexDirection: 'row', gap: 10, marginTop: 10 },
   action: {

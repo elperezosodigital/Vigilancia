@@ -62,7 +62,12 @@ export default function Grabacion() {
   const [barWidth, setBarWidth] = useState(1);
   const [sharing, setSharing] = useState(false);
 
-  const now = Date.now() / 1000;
+  // "Ahora" se actualiza cada 30 s, no en cada dibujo (si no, se recargaría sin parar).
+  const [now, setNow] = useState(() => Date.now() / 1000);
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now() / 1000), 30000);
+    return () => clearInterval(id);
+  }, []);
   const start = day + hour * HOUR;
   const end = Math.min(start + HOUR, now);
   const label = setup?.cameras.find((c) => c.name === name)?.label ?? name;

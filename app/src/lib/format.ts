@@ -5,7 +5,8 @@ export function timeText(t: number): string {
 
 export function dateTimeText(t: number): string {
   const d = new Date(t * 1000);
-  return d.toLocaleString('es', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const text = d.toLocaleString('es', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 export function bytesText(mb: number): string {
