@@ -6,8 +6,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 module.exports = ({ config }) => {
+  // En EAS el archivo va como variable de tipo archivo (GOOGLE_SERVICES_JSON),
+  // porque google-services.json no se sube al repo.
   const google = path.join(__dirname, 'google-services.json');
-  if (fs.existsSync(google)) {
+  if (process.env.GOOGLE_SERVICES_JSON) {
+    config.android = { ...config.android, googleServicesFile: process.env.GOOGLE_SERVICES_JSON };
+  } else if (fs.existsSync(google)) {
     config.android = { ...config.android, googleServicesFile: './google-services.json' };
   }
   const projectId = config.extra?.eas?.projectId;
