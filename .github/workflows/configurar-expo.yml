@@ -27,6 +27,7 @@ jobs:
         run: |
           if grep -q '"projectId"' app.json; then echo "Ya tiene proyecto de Expo."; exit 0; fi
           test -n "$EXPO_TOKEN" || { echo "Falta el secreto EXPO_TOKEN"; exit 1; }
+          npm ci --no-audit --no-fund
           npx eas-cli@latest whoami
           npx eas-cli@latest init --non-interactive --force
           grep -n '"projectId"\|"owner"' app.json
