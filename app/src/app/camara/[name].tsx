@@ -16,8 +16,8 @@ export default function LiveCamera() {
   useEffect(() => {
     if (!session || !name) return;
     loadSetup(session)
-      .then((s) => setCamera(s.cameras.find((c) => c.name === name) ?? { name, label: name, liveStream: name, liveOnly: false }))
-      .catch(() => setCamera({ name, label: name, liveStream: name, liveOnly: false }));
+      .then((s) => setCamera(s.cameras.find((c) => c.name === name) ?? { name, label: name, liveStream: name, liveOnly: false, customName: '' }))
+      .catch(() => setCamera({ name, label: name, liveStream: name, liveOnly: false, customName: '' }));
   }, [session, name]);
 
   const source = useMemo(

@@ -54,9 +54,12 @@ export default function Mosaic() {
     }
   }, [session, refresh]);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  // Se vuelve a leer al entrar a la pantalla, así se ven los cambios hechos en Editar.
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
 
   // Refresca las imágenes solo mientras esta pantalla está a la vista y la app abierta.
   useFocusEffect(
@@ -83,6 +86,9 @@ export default function Mosaic() {
     for (const e of EXTERNAL_CAMERAS) if (!names.includes(e.group)) names.push(e.group);
     return names;
   }, [setup]);
+  useEffect(() => {
+    if (!tabs.includes(group)) setGroup(ALL);
+  }, [tabs, group]);
   const visible = useMemo((): Tile[] => {
     if (!setup) return [];
     const externals: Tile[] = EXTERNAL_CAMERAS.filter((e) => group === ALL || e.group === group).map(
@@ -110,6 +116,9 @@ export default function Mosaic() {
         options={{
           headerRight: () => (
             <View style={styles.headerButtons}>
+              <Pressable onPress={() => router.push('/editar')} hitSlop={8}>
+                <Text style={styles.headerLink}>Editar</Text>
+              </Pressable>
               <Pressable onPress={() => router.push('/grabaciones')} hitSlop={8}>
                 <Text style={styles.headerLink}>Grabaciones</Text>
               </Pressable>

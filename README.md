@@ -24,7 +24,7 @@ Qué hay en el repo:
 | --- | --- |
 | `docker-compose.yml` | Levanta Frigate 0.18, Wyze Bridge y Eufy Bridge |
 | `.env.example` | Plantilla de claves (se copia a `.env`, que nunca se sube) |
-| `config/config.yml` | Cámaras, grupos por locación, grabación y detección |
+| `config/config.inicial.yml` | Configuración inicial de Frigate (las 21 Wyze, grabación y detección). `instalar.ps1` la copia a `config/config.yml` la primera vez; ese archivo queda solo en el server |
 | `app/` | App propia (Expo / React Native) para iPhone, iPad y Android |
 | `instalar.ps1` | Instala o actualiza todo en el server Windows |
 | `.github/workflows/prueba.yml` | Prueba automática en GitHub en cada cambio |
@@ -38,7 +38,8 @@ Lo que falta depende de cosas que solo vos tenés:
 
 - [ ] **Server Windows:** correr `preparar-server.ps1` (instala todo y baja el repo) y después `instalar.ps1` (secciones 1 y 3).
 - [ ] **Claves en `.env`:** cuenta Wyze con API ID y API Key, cuenta Eufy aparte con las 2 solares compartidas, usuario y clave del DVR Hikvision.
-- [ ] **Cámaras reales en `config.yml`:** cambiar las de ejemplo por las tuyas, con sus IP, canales, nombres del Wyze Bridge y números de serie de las Eufy (sección 4).
+- [x] **Cámaras Wyze:** las 21 ya vienen cargadas. Los nombres y los grupos por locación se arman desde la app (botón **Editar**).
+- [ ] **Hikvision:** agregar sus canales en `config\config.yml` cuando tengas los datos (sección 4).
 - [ ] **Eufy:** esperar a que Eufy Bridge soporte las SoloCam E42 (sección 4). Por ahora se abren con el acceso directo de la app.
 - [ ] **DVR Hikvision:** si no está en la misma red que el server, poner en ese sitio un equipo con Tailscale (sección 2).
 - [ ] **TestFlight:** cuenta de Apple Developer y compilar con EAS o Xcode (sección 5). Si usás otro identificador de app, cambiarlo en `app/app.json`.
@@ -103,10 +104,7 @@ Completá en `.env`:
 - **Eufy**: correo y clave de una cuenta Eufy aparte (ver sección 4) y el país de la cuenta.
 - **Wyze con RTSP**: el usuario y clave de RTSP que pusiste en la app.
 
-Después abrí `config\config.yml` y:
-
-1. Reemplazá las cámaras de ejemplo por las tuyas (ver sección 4).
-2. Armá los grupos en `camera_groups`, uno por locación.
+Las 21 cámaras Wyze ya vienen en la configuración inicial. Los nombres y los grupos por locación se arman después desde la app, con el botón **Editar** (sección 5).
 
 La IP de Tailscale del server no hace falta ponerla: `instalar.ps1` la busca sola y la guarda en `.env`.
 
@@ -132,7 +130,7 @@ Si Windows pregunta por el firewall de Docker, permitilo en redes privadas (el v
 
 ## 4. Cómo se carga cada marca
 
-Cada cámara se agrega en tres lugares de `config/config.yml`: su fuente en `go2rtc.streams`, la cámara en `cameras` y su grupo en `camera_groups`. Los nombres van en minúscula, sin espacios ni tildes (`local_caja`, `finca_porton`).
+Cada cámara se agrega en dos lugares de `config\config.yml` del server: su fuente en `go2rtc.streams` y la cámara en `cameras`. Después de `docker compose restart frigate`, se pone en su grupo desde la app. Los nombres van en minúscula, sin espacios ni tildes (`local_caja`, `finca_porton`).
 
 **DVR Hikvision**: cada cámara es un canal. Canal 1 = `101` (alta) y `102` (baja), canal 2 = `201` y `202`, y así.
 ```
@@ -185,9 +183,10 @@ docker compose restart frigate
 
 La app está en `app/`. Muestra:
 
-- **Mosaico** de todas las cámaras con pestañas por locación (los mismos grupos de `camera_groups`). En iPad y teléfono acostado entran más columnas. Las cámaras solares no se refrescan solas para no gastarles batería.
+- **Mosaico** de todas las cámaras con pestañas por locación (los mismos grupos que ve Frigate). En iPad y teléfono acostado entran más columnas. Las cámaras solares no se refrescan solas para no gastarles batería.
 - **En vivo**: tocás una cámara y abre el video en tiempo real.
 - **Grabaciones**: alertas, detecciones y la línea de tiempo de Frigate.
+- **Editar** (arriba a la derecha): cambiar el nombre de cada cámara, crear grupos (locaciones), elegir qué cámaras van en cada uno, ordenarlos y borrarlos. Se guarda en el server al tocar *Guardar*, así se ve igual en todos los teléfonos y en Frigate, sin reiniciar nada. Solo lo puede hacer el usuario `admin` de Frigate.
 
 Para usarla, el teléfono tiene que tener la app **Tailscale** encendida con la misma cuenta. Al abrir Vigilancia se pone la dirección `https://<server>.<tu-red>.ts.net`, el usuario y la clave de Frigate.
 
@@ -228,7 +227,7 @@ npx expo run:ios       # o: npx expo run:android
 
 Cada cambio que se sube a GitHub corre la prueba (pestaña *Actions* del repo):
 
-- **Server**: valida `docker-compose.yml` y `config.yml` con el mismo Frigate 0.18, y levanta Frigate, Wyze Bridge y Eufy Bridge de verdad para ver que arrancan y que la interfaz pide clave.
+- **Server**: valida `docker-compose.yml` y la configuración inicial con el mismo Frigate 0.18, y levanta Frigate, Wyze Bridge y Eufy Bridge de verdad para ver que arrancan, que la interfaz pide clave y que guardar nombres y grupos como lo hace la app funciona.
 - **Server Windows**: corre `instalar.ps1` en Windows (PowerShell 5.1 y 7) y lo revisa con PSScriptAnalyzer. Los runners Windows de GitHub no pueden correr los contenedores Linux, así que el arranque real se prueba en Linux, que es lo mismo que Docker Desktop corre por dentro.
 - **App**: tipos, paquete para iOS y Android, el APK de Android y la app de iPhone y iPad compilada para el simulador. El APK queda para bajar 14 días en la prueba (Actions > la prueba > *vigilancia-android-apk*), sirve para probar pero no está firmado con una clave tuya.
 
@@ -238,5 +237,6 @@ Lo que la prueba no cubre son las cámaras reales y las cuentas de Wyze y Eufy: 
 
 - Actualizar Frigate: cambiar la versión de la imagen en `docker-compose.yml` y `docker compose pull && docker compose up -d`. Leer antes las notas de la versión nueva.
 - Ver el estado: https://localhost:8971 > System.
+- `config\config.yml` es del server y no está en el repo, así `git pull` no pisa los nombres y grupos que armaste en la app. Para empezar de cero: borralo y corré `.\instalar.ps1`, que lo vuelve a crear desde `config.inicial.yml`.
 - Las claves solo viven en `.env` del server. Nunca subirlo al repo.
 - Si abrís la app Eufy con la cuenta del bridge, el bridge pierde la sesión. Usá siempre tu cuenta principal en el teléfono.

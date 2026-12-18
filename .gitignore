@@ -16,3 +16,4 @@ wyze-bridge/
 
 # Sesión del Eufy Bridge
 eufy-bridge/
+config/config.yml

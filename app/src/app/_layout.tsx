@@ -18,6 +18,7 @@ export default function RootLayout() {
           <Stack.Screen name="index" options={{ title: 'Vigilancia' }} />
           <Stack.Screen name="login" options={{ title: 'Conectar', headerBackVisible: false }} />
           <Stack.Screen name="camara/[name]" options={{ title: '' }} />
+          <Stack.Screen name="editar" options={{ title: 'Editar' }} />
           <Stack.Screen name="grabaciones" options={{ title: 'Grabaciones y alertas' }} />
         </Stack>
       </ThemeProvider>

@@ -99,6 +99,13 @@ if ($ipTailscale -match '^100\.\d+\.\d+\.\d+$') {
 } elseif (-not $SoloRevisar) {
     Write-Host 'No encontré la IP de Tailscale. Abrí Tailscale, entrá con tu cuenta y corré el script de nuevo.' -ForegroundColor Yellow
 }
+# config.yml es del server (la app guarda ahí nombres y grupos), así que no está en el repo.
+# La primera vez se arma con la configuración inicial.
+$configYml = Join-Path 'config' 'config.yml'
+if (-not (Test-Path $configYml)) {
+    Copy-Item (Join-Path 'config' 'config.inicial.yml') $configYml
+    Write-Host 'Creé config\config.yml con las cámaras Wyze. Los nombres y grupos se cambian desde la app.'
+}
 foreach ($carpeta in @('media', 'wyze-bridge', 'eufy-bridge')) {
     if (-not (Test-Path $carpeta)) { New-Item -ItemType Directory -Path $carpeta | Out-Null }
 }

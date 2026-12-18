@@ -38,7 +38,7 @@ jobs:
         run: |
           image=$(docker compose config --images | grep frigate)
           tmp=$(mktemp -d)
-          cp config/config.yml "$tmp/config.yml"
+          cp config/config.inicial.yml "$tmp/config.yml"
           docker run --rm --entrypoint python3 -w /opt/frigate \
             -v "$tmp:/config" \
             -e FRIGATE_HIK_USER=prueba -e FRIGATE_HIK_PASS=prueba \
@@ -64,6 +64,7 @@ jobs:
         run: |
           cp .env.example .env
           sed -i 's/^FRIGATE_\(.*\)=$/FRIGATE_\1=prueba/' .env
+          cp config/config.inicial.yml config/config.yml
           mkdir -p media wyze-bridge eufy-bridge
           docker compose --profile eufy pull --quiet
           docker compose --profile eufy up -d
@@ -82,6 +83,34 @@ jobs:
           code=$(curl -sk -o /dev/null -w '%{http_code}' https://127.0.0.1:8971/api/config)
           echo "Sin clave responde $code (tiene que pedir clave: 401)"
           test "$code" = "401"
+      - name: Guardar nombres y grupos como lo hace la app (botón Editar)
+        run: |
+          pass=$(docker compose logs frigate | grep -o 'Password: [0-9a-f]*' | head -1 | cut -d' ' -f2)
+          test -n "$pass"
+          base=https://127.0.0.1:8971
+          curl -sk -c jar -H 'Content-Type: application/json' -H 'X-CSRF-TOKEN: 1' \
+            -d "{\"user\":\"admin\",\"password\":\"$pass\"}" -o /dev/null -w 'login %{http_code}\n' $base/api/login
+          body='{"requires_restart":0,"replace_paths":["camera_groups"],"config_data":{
+            "cameras":{"sala":{"friendly_name":"Sala principal"}},
+            "camera_groups":{"Casa":{"cameras":["sala","adelante"],"icon":"generic","order":1},
+                             "Finca de prueba":{"cameras":["garaje"],"icon":"generic","order":2}}}}'
+          curl -sk -b jar -X PUT -H 'Content-Type: application/json' -H 'X-CSRF-TOKEN: 1' -d "$body" $base/api/config/set | tee resp.json; echo
+          grep -q '"success":true' resp.json
+          curl -sk -b jar $base/api/config > cfg.json
+          python3 - <<'PY'
+          import json
+          c = json.load(open('cfg.json'))
+          assert c['cameras']['sala']['friendly_name'] == 'Sala principal', c['cameras']['sala'].get('friendly_name')
+          g = c['camera_groups']
+          assert list(g) == ['Casa', 'Finca de prueba'], g
+          assert g['Casa']['cameras'] == ['sala', 'adelante'], g
+          print('Frigate guardó nombre y grupos al instante, sin reiniciar')
+          PY
+          grep -A8 '^camera_groups' config/config.yml
+          # Un segundo guardado reemplaza los grupos (borrar uno funciona)
+          body='{"requires_restart":0,"replace_paths":["camera_groups"],"config_data":{"camera_groups":{"Casa":{"cameras":["sala"],"icon":"generic","order":1}}}}'
+          curl -sk -b jar -X PUT -H 'Content-Type: application/json' -H 'X-CSRF-TOKEN: 1' -d "$body" $base/api/config/set | grep -q '"success":true'
+          curl -sk -b jar $base/api/config | python3 -c "import json,sys; g=json.load(sys.stdin)['camera_groups']; assert list(g)==['Casa'], g; print('Borrar grupo: OK')"
       - name: Puentes en marcha
         # Sin cuentas reales no se loguean en Wyze ni en Eufy (no les mandamos claves falsas).
         # Se prueba que cada programa arranca y lee su configuración.

@@ -1,0 +1,323 @@
+# Configuración inicial de Frigate 0.18 para el cuarto de vigilancia.
+#
+# instalar.ps1 copia este archivo a config.yml la primera vez. Desde ahí config.yml
+# es tuyo: no está en el repo, así "git pull" no lo pisa, y la app (botón Editar)
+# guarda en él los nombres de las cámaras y los grupos.
+#
+# Cómo agregar una cámara a mano (en C:\Vigilancia\config\config.yml):
+#   1. Agregá su fuente en go2rtc.streams (un nombre corto, sin espacios ni tildes).
+#   2. Agregá la cámara en "cameras" usando ese mismo nombre.
+#   3. Reiniciá Frigate (docker compose restart frigate) y ponela en un grupo desde la app.
+# Las claves NO van acá: van en .env y se usan como {FRIGATE_...}.
+
+version: 0.18-0
+
+auth:
+  enabled: true          # entra con usuario y clave en https://<server>:8971
+
+mqtt:
+  enabled: false
+
+# Detección de personas y autos usando el procesador del server (Intel o AMD).
+detectors:
+  ov:
+    type: openvino
+    device: CPU          # si el server tiene gráfica Intel integrada, probar GPU
+
+model:
+  width: 300
+  height: 300
+  input_tensor: nhwc
+  input_pixel_format: bgr
+  path: /openvino-model/ssdlite_mobilenet_v2.xml
+  labelmap_path: /openvino-model/coco_91cl_bkgr.txt
+
+objects:
+  track:
+    - person
+    - car
+    - dog
+    - cat
+
+# Valores para todas las cámaras (cada cámara puede cambiarlos).
+detect:
+  enabled: true
+  fps: 5
+
+record:
+  enabled: true
+  motion:
+    days: 7              # guarda 7 días de todo lo que tuvo movimiento
+  alerts:
+    retain:
+      days: 30           # personas: 30 días
+      mode: motion
+  detections:
+    retain:
+      days: 14
+      mode: motion
+
+snapshots:
+  enabled: true
+  retain:
+    default: 14
+
+# ---------------------------------------------------------------------------
+# Fuentes de video. go2rtc abre una sola conexión a cada cámara y la reparte
+# (grabación, detección y vista en vivo), así se ahorra internet en cada sitio.
+# ---------------------------------------------------------------------------
+go2rtc:
+  streams:
+    # --- Wyze: pasan por Wyze Bridge. El nombre es el del panel del bridge (puerto 5080) ---
+    adelante:
+      - rtsp://wyze-bridge:8554/adelante
+    atrs:
+      - rtsp://wyze-bridge:8554/atrs
+    atrs_derecha:
+      - rtsp://wyze-bridge:8554/atrs_derecha
+    atrs_izquierda:
+      - rtsp://wyze-bridge:8554/atrs_izquierda
+    bedroom:
+      - rtsp://wyze-bridge:8554/bedroom
+    comedor:
+      - rtsp://wyze-bridge:8554/comedor
+    entrada:
+      - rtsp://wyze-bridge:8554/entrada
+    entrada_atrs:
+      - rtsp://wyze-bridge:8554/entrada_atrs
+    entry:
+      - rtsp://wyze-bridge:8554/entry
+    frente_derecha:
+      - rtsp://wyze-bridge:8554/frente_derecha
+    frente_izquierda:
+      - rtsp://wyze-bridge:8554/frente_izquierda
+    front_door:
+      - rtsp://wyze-bridge:8554/front_door
+    garage:
+      - rtsp://wyze-bridge:8554/garage
+    garage_derecha:
+      - rtsp://wyze-bridge:8554/garage_derecha
+    garaje:
+      - rtsp://wyze-bridge:8554/garaje
+    garaje_izquierda:
+      - rtsp://wyze-bridge:8554/garaje_izquierda
+    kitchen:
+      - rtsp://wyze-bridge:8554/kitchen
+    land_cruiser:
+      - rtsp://wyze-bridge:8554/land_cruiser
+    living_room:
+      - rtsp://wyze-bridge:8554/living_room
+    sala:
+      - rtsp://wyze-bridge:8554/sala
+    timbre:
+      - rtsp://wyze-bridge:8554/timbre
+
+    # --- DVR Hikvision (cuando tengas los datos): un canal por cámara, 101 = alta, 102 = baja ---
+    # local_entrada:
+    #   - rtsp://{FRIGATE_HIK_USER}:{FRIGATE_HIK_PASS}@192.168.10.20:554/Streaming/Channels/101
+    # local_entrada_sub:
+    #   - rtsp://{FRIGATE_HIK_USER}:{FRIGATE_HIK_PASS}@192.168.10.20:554/Streaming/Channels/102
+
+    # --- Wyze con RTSP propio (otra red, con equipo Tailscale en el sitio) ---
+    # finca_patio:
+    #   - rtsp://{FRIGATE_WYZE_RTSP_USER}:{FRIGATE_WYZE_RTSP_PASS}@192.168.1.31/live
+
+    # --- Eufy: las SoloCam E42 todavía no las soporta Eufy Bridge (ver README).
+    #     Cuando se pueda, van así, con el número de serie:
+    # finca_porton:
+    #   - rtsp://eufy-bridge:8554/T8173XXXXXXXXXXX
+
+  # Video en vivo por WebRTC desde la app (Tailscale): la IP de Tailscale del server
+  # la pone instalar.ps1 en .env (FRIGATE_GO2RTC_WEBRTC_CANDIDATE_INTERNAL), así no
+  # queda escrita en el repo. Frigate la usa sola si acá no hay "webrtc: candidates".
+
+# ---------------------------------------------------------------------------
+# Cámaras. Cada una lee de go2rtc (127.0.0.1:8554) para no abrir otra conexión.
+# ---------------------------------------------------------------------------
+cameras:
+  adelante:
+    friendly_name: Adelante
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/adelante
+          input_args: preset-rtsp-restream
+          roles: [record, detect]
+
+  atrs:
+    friendly_name: Atrás
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/atrs
+          input_args: preset-rtsp-restream
+          roles: [record, detect]
+
+  atrs_derecha:
+    friendly_name: Atrás derecha
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/atrs_derecha
+          input_args: preset-rtsp-restream
+          roles: [record, detect]
+
+  atrs_izquierda:
+    friendly_name: Atrás izquierda
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/atrs_izquierda
+          input_args: preset-rtsp-restream
+          roles: [record, detect]
+
+  bedroom:
+    friendly_name: Bedroom
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/bedroom
+          input_args: preset-rtsp-restream
+          roles: [record, detect]
+
+  comedor:
+    friendly_name: Comedor
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/comedor
+          input_args: preset-rtsp-restream
+          roles: [record, detect]
+
+  entrada:
+    friendly_name: Entrada
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/entrada
+          input_args: preset-rtsp-restream
+          roles: [record, detect]
+
+  entrada_atrs:
+    friendly_name: Entrada atrás
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/entrada_atrs
+          input_args: preset-rtsp-restream
+          roles: [record, detect]
+
+  entry:
+    friendly_name: Entry
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/entry
+          input_args: preset-rtsp-restream
+          roles: [record, detect]
+
+  frente_derecha:
+    friendly_name: Frente derecha
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/frente_derecha
+          input_args: preset-rtsp-restream
+          roles: [record, detect]
+
+  frente_izquierda:
+    friendly_name: Frente izquierda
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/frente_izquierda
+          input_args: preset-rtsp-restream
+          roles: [record, detect]
+
+  front_door:
+    friendly_name: Front door
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/front_door
+          input_args: preset-rtsp-restream
+          roles: [record, detect]
+
+  garage:
+    friendly_name: Garage
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/garage
+          input_args: preset-rtsp-restream
+          roles: [record, detect]
+
+  garage_derecha:
+    friendly_name: Garage derecha
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/garage_derecha
+          input_args: preset-rtsp-restream
+          roles: [record, detect]
+
+  garaje:
+    friendly_name: Garaje
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/garaje
+          input_args: preset-rtsp-restream
+          roles: [record, detect]
+
+  garaje_izquierda:
+    friendly_name: Garaje izquierda
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/garaje_izquierda
+          input_args: preset-rtsp-restream
+          roles: [record, detect]
+
+  kitchen:
+    friendly_name: Kitchen
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/kitchen
+          input_args: preset-rtsp-restream
+          roles: [record, detect]
+
+  land_cruiser:
+    friendly_name: Land Cruiser
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/land_cruiser
+          input_args: preset-rtsp-restream
+          roles: [record, detect]
+
+  living_room:
+    friendly_name: Living room
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/living_room
+          input_args: preset-rtsp-restream
+          roles: [record, detect]
+
+  sala:
+    friendly_name: Sala
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/sala
+          input_args: preset-rtsp-restream
+          roles: [record, detect]
+
+  timbre:
+    friendly_name: Timbre
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/timbre
+          input_args: preset-rtsp-restream
+          roles: [record, detect]
+
+  # Ejemplo de cámara del DVR Hikvision, con calidad baja para detectar:
+  # local_entrada:
+  #   friendly_name: Local entrada
+  #   ffmpeg:
+  #     inputs:
+  #       - path: rtsp://127.0.0.1:8554/local_entrada
+  #         input_args: preset-rtsp-restream
+  #         roles: [record]
+  #       - path: rtsp://127.0.0.1:8554/local_entrada_sub
+  #         input_args: preset-rtsp-restream
+  #         roles: [detect]
+  #   live:
+  #     streams:
+  #       Alta: local_entrada
+  #       Baja: local_entrada_sub
+
+# Grupos por locación: se arman desde la app (Editar). Quedan guardados acá abajo.
+camera_groups: {}
