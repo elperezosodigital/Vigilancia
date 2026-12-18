@@ -89,6 +89,34 @@
     "backgroundColor": "#012A22",
     "runtimeVersion": {
       "policy": "fingerprint"
-    }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "build": {
+          "experimental": {
+            "ios": {
+              "appExtensions": [
+                {
+                  "targetName": "ExpoWidgetsTarget",
+                  "bundleIdentifier": "com.elperezosodigital.vigilancia.ExpoWidgetsTarget",
+                  "entitlements": {
+                    "com.apple.security.application-groups": [
+                      "group.com.elperezosodigital.vigilancia"
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "projectId": "b7ca3a82-b71e-481c-985d-5e5290dec3be"
+      }
+    },
+    "owner": "el-perezoso-digital"
   }
 }
