@@ -1,0 +1,49 @@
+name: Publicar mejoras de la app
+
+# Cuando cambia algo de la app en main, manda la mejora a los teléfonos (EAS Update).
+# Los teléfonos la bajan solos al abrir la app o con Más > Buscar actualización.
+# Solo llega a las versiones instaladas que tienen las mismas piezas nativas
+# (runtimeVersion "fingerprint"); si cambian, hace falta compilar de nuevo.
+# Necesita el secreto EXPO_TOKEN en el repo y "eas init" hecho; si falta, no hace nada.
+
+on:
+  push:
+    branches: [main]
+    paths: ['app/**']
+  workflow_dispatch:
+
+concurrency:
+  group: publicar-app
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - name: Bajar el repo
+        working-directory: .
+        # El repo usa formato SHA-256 y actions/checkout no lo soporta, así que se baja con git.
+        run: |
+          git clone -q --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git log -1 --format='%h %s'
+      - name: ¿Está todo listo para publicar?
+        id: listo
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then echo "Falta el secreto EXPO_TOKEN (README, sección 5): no se publica."; echo "ok=no" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if ! grep -q '"projectId"' app.json; then echo "Falta eas init (README, sección 5): no se publica."; echo "ok=no" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "ok=si" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        if: steps.listo.outputs.ok == 'si'
+        with:
+          node-version: 22
+      - name: Instalar
+        if: steps.listo.outputs.ok == 'si'
+        run: npm ci
+      - name: Publicar
+        if: steps.listo.outputs.ok == 'si'
+        run: npx eas-cli@latest update --channel production --message "$(git log -1 --format=%s)" --non-interactive

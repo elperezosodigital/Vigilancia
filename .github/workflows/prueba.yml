@@ -197,7 +197,7 @@ jobs:
         shell: pwsh
         run: |
           Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
-          $r = @('.\instalar.ps1', '.\preparar-server.ps1') | ForEach-Object {
+          $r = @('.\instalar.ps1', '.\preparar-server.ps1', '.\actualizar.ps1') | ForEach-Object {
             Invoke-ScriptAnalyzer -Path $_ -Severity Error,Warning -ExcludeRule PSAvoidUsingWriteHost
           }
           $r | Format-Table -AutoSize | Out-String | Write-Host
@@ -210,6 +210,19 @@ jobs:
         run: |
           Remove-Item .env -ErrorAction SilentlyContinue
           .\instalar.ps1 -SoloRevisar
+      - name: Actualización automática (actualizar.ps1)
+        shell: powershell
+        run: |
+          .\actualizar.ps1 -Prueba
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          # Tarea programada cada 5 minutos, como la crea instalar.ps1
+          $a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -Command exit 0'
+          $t = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5)
+          $s = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
+          Register-ScheduledTask -TaskName 'Vigilancia prueba' -Action $a -Trigger $t -Settings $s -Force | Out-Null
+          $i = (Get-ScheduledTask -TaskName 'Vigilancia prueba').Triggers[0].Repetition.Interval
+          Write-Host "Repetición: $i"
+          if ($i -ne 'PT5M') { exit 1 }
 
   app-js:
     name: App (tipos y paquete JS)

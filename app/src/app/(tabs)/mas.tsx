@@ -1,10 +1,12 @@
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { useLock } from '../../lib/lock';
 import { useSession } from '../../lib/session';
 import { useSetup } from '../../lib/setup';
 import { colors } from '../../lib/theme';
+import { checkAndDownload, restartApp, versionText } from '../../lib/updates';
 import { useViews } from '../../lib/views';
 
 // Ajustes. Lo que solo puede hacer el admin (Editar, Usuarios, Frigate completo)
@@ -13,6 +15,7 @@ export default function Mas() {
   const { session, signOut } = useSession();
   const { setup } = useSetup();
   const lock = useLock();
+  const [checking, setChecking] = useState(false);
   const { rotateSeconds, setRotateSeconds, setKiosk } = useViews();
   const isAdmin = !!setup?.isAdmin;
 
@@ -73,6 +76,30 @@ export default function Mas() {
           thumbColor={colors.text}
         />
       </View>
+
+      <Text style={styles.section}>App</Text>
+      <Row
+        title={checking ? 'Buscando…' : 'Buscar actualización'}
+        note={versionText()}
+        onPress={async () => {
+          if (checking) return;
+          setChecking(true);
+          try {
+            const r = await checkAndDownload();
+            if (r === 'ready')
+              Alert.alert('Hay una mejora', 'Ya se bajó. La app se reinicia para usarla.', [
+                { text: 'Después', style: 'cancel' },
+                { text: 'Reiniciar', onPress: () => restartApp() },
+              ]);
+            else if (r === 'none') Alert.alert('Al día', 'Ya tenés la última versión.');
+            else Alert.alert('No disponible', 'Esta versión se compiló sin actualizaciones. Las próximas desde TestFlight o el APK ya las traen.');
+          } catch (e) {
+            Alert.alert('No se pudo revisar', (e as Error).message);
+          } finally {
+            setChecking(false);
+          }
+        }}
+      />
 
       <Text style={styles.section}>Cuenta</Text>
       <View style={styles.row}>

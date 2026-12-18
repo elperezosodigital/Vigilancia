@@ -197,6 +197,11 @@ La app está en `app/`. Muestra:
 
 Para usarla, el teléfono tiene que tener la app **Tailscale** encendida con la misma cuenta. Al abrir Vigilancia se pone la dirección `https://<server>.<tu-red>.ts.net`, el usuario y la clave de Frigate.
 
+### Actualizaciones
+
+- **Server:** `instalar.ps1` crea la tarea de Windows *Vigilancia - actualizar*, que cada 5 minutos corre `actualizar.ps1`. Si en GitHub no hay nada nuevo no toca nada. Si cambió solo la app o un texto, baja los archivos sin reiniciar nada; si cambió el programa de avisos, reinicia solo ese; si cambió `docker-compose.yml` o `instalar.ps1`, corre `instalar.ps1`, que recrea solo lo que cambió (Frigate sigue grabando si no le tocó). Registro en `logs\actualizar.log`. No hay que hacer `git pull` a mano; si tocás archivos del repo a mano en el server, la actualización se frena y lo anota en el registro.
+- **App:** *Más > Buscar actualización* baja las mejoras sin pasar por TestFlight ni el APK; además las busca sola al abrir la app. Cada cambio de la app en GitHub se publica solo. Para eso, una vez: `eas init` (abajo) y en [expo.dev](https://expo.dev) > *Account settings > Access tokens* crear un token y guardarlo en GitHub en el repo > *Settings > Secrets and variables > Actions > New repository secret* con el nombre `EXPO_TOKEN`. Las mejoras que necesitan piezas nativas nuevas (por ejemplo un permiso nuevo) llegan solo con una versión nueva de TestFlight o del APK.
+
 ### Avisos al teléfono
 
 El programa `avisos` (en `docker-compose.yml`) mira las alertas de Frigate cada 5 segundos y las manda por el servicio gratis de Expo a Apple y a Google. `instalar.ps1` lo levanta y lo publica en `https://<server>.<tu-red>.ts.net/avisos`. En la app: *Más > Avisos al teléfono > Activar*. Cada teléfono elige cámaras, tipo (personas, autos…), silenciar 1, 4 u 8 horas, horas de silencio, juntar repetidos, modo **Casa** (no avisa) o **Fuera**, el cambio solo al llegar a casa (usa la ubicación "Siempre") y el resumen del día (20 h, se cambia con `AVISOS_RESUMEN_HORA` en `.env`). Tocar el aviso abre el clip.

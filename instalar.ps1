@@ -15,7 +15,9 @@
 #>
 [CmdletBinding()]
 param(
-    [switch]$SoloRevisar
+    [switch]$SoloRevisar,
+    # Lo usa actualizar.ps1: no abre el Bloc de notas ni espera respuestas.
+    [switch]$Automatico
 )
 
 # 'Continue' y no 'Stop': en Windows PowerShell 5.1, cualquier texto que un programa
@@ -49,7 +51,7 @@ if (-not (Test-Path '.env')) {
         Write-Host 'Se creó .env desde .env.example para la revisión.'
     } else {
         Write-Host 'Creé el archivo .env. Completalo con tus claves y volvé a correr el script.' -ForegroundColor Yellow
-        notepad .env
+        if (-not $Automatico) { notepad .env }
         exit 0
     }
 }
@@ -153,6 +155,27 @@ $clave = docker compose logs frigate 2>$null | Select-String -Context 0, 4 'defa
 if ($clave) {
     Write-Paso 'Usuario admin creado (anotá la clave, se muestra una sola vez)'
     $clave | Out-Host
+}
+
+if (-not $Automatico) {
+Write-Paso 'Actualización automática cada 5 minutos'
+$tarea = 'Vigilancia - actualizar'
+$script = Join-Path $PSScriptRoot 'actualizar.ps1'
+$conhost = Join-Path $env:WINDIR 'System32\conhost.exe'
+# conhost --headless corre PowerShell sin que aparezca ninguna ventana (Windows 11).
+if (Test-Path $conhost) {
+    $accion = New-ScheduledTaskAction -Execute $conhost -WorkingDirectory $PSScriptRoot `
+        -Argument "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$script`""
+} else {
+    $accion = New-ScheduledTaskAction -Execute 'powershell.exe' -WorkingDirectory $PSScriptRoot `
+        -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$script`""
+}
+$disparo = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5)
+$quien = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Highest
+$ajustes = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+Register-ScheduledTask -TaskName $tarea -Action $accion -Trigger $disparo -Principal $quien -Settings $ajustes -Force | Out-Null
+if ($?) { Write-Host 'Listo: el server busca cambios en GitHub cada 5 minutos (registro en logs\actualizar.log).' }
+else { Write-Host 'No pude crear la tarea de actualización automática.' -ForegroundColor Yellow }
 }
 
 Write-Paso 'Listo'

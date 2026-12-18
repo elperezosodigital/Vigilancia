@@ -82,9 +82,13 @@
             }
           ]
         }
-      ]
+      ],
+      "expo-updates"
     ],
     "scheme": "vigilancia",
-    "backgroundColor": "#012A22"
+    "backgroundColor": "#012A22",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    }
   }
 }

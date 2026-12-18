@@ -19,3 +19,4 @@ eufy-bridge/
 config/config.yml
 avisos-datos/
 app/google-services.json
+logs/
