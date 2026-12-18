@@ -39,7 +39,7 @@ Lo que falta depende de cosas que solo vos tenés:
 - [ ] **Server Windows:** correr `preparar-server.ps1` (instala todo y baja el repo) y después `instalar.ps1` (secciones 1 y 3).
 - [ ] **Claves en `.env`:** cuenta Wyze con API ID y API Key, cuenta Eufy aparte con las 2 solares compartidas, usuario y clave del DVR Hikvision.
 - [ ] **Cámaras reales en `config.yml`:** cambiar las de ejemplo por las tuyas, con sus IP, canales, nombres del Wyze Bridge y números de serie de las Eufy (sección 4).
-- [ ] **Código de verificación de Eufy** la primera vez (sección 4).
+- [ ] **Eufy:** esperar a que Eufy Bridge soporte las SoloCam E42 (sección 4). Por ahora se abren con el acceso directo de la app.
 - [ ] **DVR Hikvision:** si no está en la misma red que el server, poner en ese sitio un equipo con Tailscale (sección 2).
 - [ ] **TestFlight:** cuenta de Apple Developer y compilar con EAS o Xcode (sección 5). Si usás otro identificador de app, cambiarlo en `app/app.json`.
 - [ ] **Teléfonos:** instalar Tailscale y la app Vigilancia, y entrar con un usuario de Frigate.
@@ -165,7 +165,9 @@ rtsp://wyze-bridge:8554/nombre-de-la-camara
    rtsp://eufy-bridge:8554/NUMERO-DE-SERIE
    ```
 
-Las 2 Eufy son **solares** (batería con panel), así que en `config.yml` van con `enabled: false`: Frigate no las mantiene prendidas ni graba con ellas, porque transmitir todo el día les acaba la batería. En la app aparecen en su grupo con el aviso *Cámara solar*; al tocarlas se ven en vivo, aunque tardan entre 5 y 20 segundos en despertar. Las alertas y grabaciones de movimiento siguen en la app Eufy, como hasta ahora.
+**Estado (dic 2026):** las 2 Eufy de Hernán son SoloCam E42 con HomeBase 3 y Eufy Bridge todavía no las encuentra (y a otros usuarios el video en vivo de la E42 les falla: [reporte](https://github.com/mega-yfue/ha-eufy-sdk-bridge/issues/177)). Mientras tanto aparecen en la app como un acceso directo a la app Eufy (`app/src/lib/external.ts`) y el puente queda apagado: en `.env` la línea `EUFY_EMAIL` va comentada con `#` adelante. Cuando el puente las soporte, se quita el `#`, se cargan acá y se borran del acceso directo.
+
+Cuando funcionen, como son **solares** (batería con panel) en `config.yml` van con `enabled: false`: Frigate no las mantiene prendidas ni graba con ellas, porque transmitir todo el día les acaba la batería. En la app aparecen en su grupo con el aviso *Cámara solar*; al tocarlas se ven en vivo, aunque tardan entre 5 y 20 segundos en despertar. Las alertas y grabaciones de movimiento siguen en la app Eufy, como hasta ahora.
 
 Si alguna vez ponés una Eufy con corriente, se carga igual pero sin `enabled: false`, y graba todo el tiempo como las demás.
 

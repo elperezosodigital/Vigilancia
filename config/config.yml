@@ -84,12 +84,10 @@ go2rtc:
     casa_cochera:
       - rtsp://wyze-bridge:8554/casa-cochera
 
-    # --- Eufy solares por internet: pasan por Eufy Bridge. Va el número de serie de la cámara
-    #     (aparece en http://localhost:1984 del server, o en la app Eufy > Ajustes > Acerca de) ---
-    finca_porton:
-      - rtsp://eufy-bridge:8554/T8XXXXXXXXXXXXXX
-    finca_patio:
-      - rtsp://eufy-bridge:8554/T8YYYYYYYYYYYYYY
+    # --- Eufy: las SoloCam E42 de Hernán todavía no las soporta Eufy Bridge
+    #     (ver README). Cuando se pueda, van así, con el número de serie:
+    # finca_porton:
+    #   - rtsp://eufy-bridge:8554/T8173XXXXXXXXXXX
 
     # --- Eufy en la misma red que el server con RTSP activado (no hace falta el bridge) ---
     # casa_eufy:
@@ -145,26 +143,6 @@ cameras:
           input_args: preset-rtsp-restream
           roles: [record, detect]
 
-  # Eufy solares (batería con panel): "enabled: false" hace que Frigate no las
-  # tenga prendidas todo el día, que les gastaría la batería. Igual aparecen en la
-  # app y se ven en vivo al tocarlas (la cámara tarda unos segundos en despertar).
-  # Los avisos de movimiento siguen llegando por la app Eufy.
-  finca_porton:
-    enabled: false
-    ffmpeg:
-      inputs:
-        - path: rtsp://127.0.0.1:8554/finca_porton
-          input_args: preset-rtsp-restream
-          roles: [record, detect]
-
-  finca_patio:
-    enabled: false
-    ffmpeg:
-      inputs:
-        - path: rtsp://127.0.0.1:8554/finca_patio
-          input_args: preset-rtsp-restream
-          roles: [record, detect]
-
 # ---------------------------------------------------------------------------
 # Grupos por locación: aparecen como pestañas arriba en la pantalla de Frigate.
 # ---------------------------------------------------------------------------
@@ -175,6 +153,3 @@ camera_groups:
   Local:
     order: 2
     cameras: [local_entrada, local_caja]
-  Finca:
-    order: 3
-    cameras: [finca_porton, finca_patio]

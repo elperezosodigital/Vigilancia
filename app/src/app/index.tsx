@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 
 import { AuthError, authHeaders, loadSetup, snapshotUrl, type FrigateSetup } from '../lib/frigate';
+import { EXTERNAL_CAMERAS, openExternalApp, type ExternalCamera } from '../lib/external';
 import { useSession } from '../lib/session';
 import { colors } from '../lib/theme';
 
@@ -77,12 +78,22 @@ export default function Mosaic() {
     }, []),
   );
 
-  const tabs = useMemo(() => [ALL, ...(setup?.groups.map((g) => g.name) ?? [])], [setup]);
-  const visible = useMemo(() => {
+  const tabs = useMemo(() => {
+    const names = [ALL, ...(setup?.groups.map((g) => g.name) ?? [])];
+    for (const e of EXTERNAL_CAMERAS) if (!names.includes(e.group)) names.push(e.group);
+    return names;
+  }, [setup]);
+  const visible = useMemo((): Tile[] => {
     if (!setup) return [];
-    if (group === ALL) return setup.cameras;
-    const names = new Set(setup.groups.find((g) => g.name === group)?.cameras ?? []);
-    return setup.cameras.filter((c) => names.has(c.name));
+    const externals: Tile[] = EXTERNAL_CAMERAS.filter((e) => group === ALL || e.group === group).map(
+      (e) => ({ kind: 'external', key: `ext:${e.id}`, ext: e }),
+    );
+    let cams = setup.cameras;
+    if (group !== ALL) {
+      const names = new Set(setup.groups.find((g) => g.name === group)?.cameras ?? []);
+      cams = cams.filter((c) => names.has(c.name));
+    }
+    return [...cams.map((c): Tile => ({ kind: 'camera', key: c.name, cam: c })), ...externals];
   }, [setup, group]);
 
   if (!ready) return <Centered><ActivityIndicator color={colors.accent} /></Centered>;
@@ -140,16 +151,33 @@ export default function Mosaic() {
           key={columns}
           data={visible}
           numColumns={columns}
-          keyExtractor={(c) => c.name}
+          keyExtractor={(t) => t.key}
           contentContainerStyle={{ padding: gap / 2 }}
           ListEmptyComponent={<Text style={styles.empty}>No hay cámaras en este grupo.</Text>}
-          renderItem={({ item }) => (
+          renderItem={({ item: tile }) =>
+            tile.kind === 'external' ? (
+              <Pressable style={{ width: tileWidth, margin: gap / 2 }} onPress={() => openExternalApp(tile.ext)}>
+                <View style={styles.tile}>
+                  <View style={[styles.image, styles.sleepy]}>
+                    <Text style={styles.externalIcon}>↗︎</Text>
+                    <Text style={styles.sleepyText}>{tile.ext.note}</Text>
+                    <Text style={styles.externalAction}>Abrir app Eufy</Text>
+                  </View>
+                  <View style={styles.caption}>
+                    <View style={[styles.dot, styles.dotExternal]} />
+                    <Text style={styles.captionText} numberOfLines={1}>
+                      {tile.ext.label}
+                    </Text>
+                  </View>
+                </View>
+              </Pressable>
+            ) : (
             <Pressable
               style={{ width: tileWidth, margin: gap / 2 }}
-              onPress={() => router.push({ pathname: '/camara/[name]', params: { name: item.name } })}
+              onPress={() => router.push({ pathname: '/camara/[name]', params: { name: tile.cam.name } })}
             >
               <View style={styles.tile}>
-                {item.liveOnly ? (
+                {tile.cam.liveOnly ? (
                   <View style={[styles.image, styles.sleepy]}>
                     <Text style={styles.sleepyIcon}>☀︎</Text>
                     <Text style={styles.sleepyText}>Cámara solar · tocá para ver en vivo</Text>
@@ -160,26 +188,31 @@ export default function Mosaic() {
                     resizeMode="cover"
                     fadeDuration={0}
                     source={{
-                      uri: snapshotUrl(session, item.name, imgHeight, stamp),
+                      uri: snapshotUrl(session, tile.cam.name, imgHeight, stamp),
                       headers: authHeaders(session),
                       cache: 'reload',
                     }}
                   />
                 )}
                 <View style={styles.caption}>
-                  <View style={[styles.dot, item.liveOnly && styles.dotSleepy]} />
+                  <View style={[styles.dot, tile.cam.liveOnly && styles.dotSleepy]} />
                   <Text style={styles.captionText} numberOfLines={1}>
-                    {item.label}
+                    {tile.cam.label}
                   </Text>
                 </View>
               </View>
             </Pressable>
-          )}
+            )
+          }
         />
       )}
     </View>
   );
 }
+
+type Tile =
+  | { kind: 'camera'; key: string; cam: FrigateSetup['cameras'][number] }
+  | { kind: 'external'; key: string; ext: ExternalCamera };
 
 function Centered({ children }: { children: React.ReactNode }) {
   return <View style={styles.centered}>{children}</View>;
@@ -222,6 +255,9 @@ const styles = StyleSheet.create({
   sleepy: { alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 12, paddingBottom: 18 },
   sleepyIcon: { color: colors.solar, fontSize: 28 },
   sleepyText: { color: colors.muted, fontSize: 12, textAlign: 'center' },
+  externalIcon: { color: colors.accent, fontSize: 24 },
+  externalAction: { color: colors.accent, fontSize: 13, fontWeight: '700' },
+  dotExternal: { backgroundColor: colors.muted },
   captionText: { color: colors.text, fontSize: 13, fontWeight: '600', flex: 1 },
   error: { color: colors.text, textAlign: 'center', fontSize: 15, marginBottom: 16 },
   retry: { backgroundColor: colors.panel, borderRadius: 10, paddingHorizontal: 18, paddingVertical: 10 },
