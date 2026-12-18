@@ -76,7 +76,8 @@ type RawConfig = {
 export async function loadSetup(session: Session): Promise<FrigateSetup> {
   const res = await fetch(`${session.server}/api/config`, {
     credentials: 'include',
-    headers: authHeaders(session),
+    // Frigate guarda las respuestas 5 segundos; así se ven al instante los cambios de Editar.
+    headers: { ...authHeaders(session), 'X-Cache-Bypass': '1' },
   });
   if (res.status === 401 || res.status === 403) throw new AuthError('La sesión venció');
   if (!res.ok) throw new Error(`El server respondió ${res.status}`);

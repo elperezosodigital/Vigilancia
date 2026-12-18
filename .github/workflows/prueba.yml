@@ -96,7 +96,7 @@ jobs:
                              "Finca de prueba":{"cameras":["garaje"],"icon":"generic","order":2}}}}'
           curl -sk -b jar -X PUT -H 'Content-Type: application/json' -H 'X-CSRF-TOKEN: 1' -d "$body" $base/api/config/set | tee resp.json; echo
           grep -q '"success":true' resp.json
-          curl -sk -b jar $base/api/config > cfg.json
+          curl -sk -b jar -H 'X-Cache-Bypass: 1' $base/api/config > cfg.json
           python3 - <<'PY'
           import json
           c = json.load(open('cfg.json'))
@@ -110,7 +110,7 @@ jobs:
           # Un segundo guardado reemplaza los grupos (borrar uno funciona)
           body='{"requires_restart":0,"replace_paths":["camera_groups"],"config_data":{"camera_groups":{"Casa":{"cameras":["sala"],"icon":"generic","order":1}}}}'
           curl -sk -b jar -X PUT -H 'Content-Type: application/json' -H 'X-CSRF-TOKEN: 1' -d "$body" $base/api/config/set | grep -q '"success":true'
-          curl -sk -b jar $base/api/config | python3 -c "import json,sys; g=json.load(sys.stdin)['camera_groups']; assert list(g)==['Casa'], g; print('Borrar grupo: OK')"
+          curl -sk -b jar -H 'X-Cache-Bypass: 1' $base/api/config | python3 -c "import json,sys; g=json.load(sys.stdin)['camera_groups']; assert list(g)==['Casa'], g; print('Borrar grupo: OK')"
       - name: Puentes en marcha
         # Sin cuentas reales no se loguean en Wyze ni en Eufy (no les mandamos claves falsas).
         # Se prueba que cada programa arranca y lee su configuración.
