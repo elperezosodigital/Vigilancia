@@ -23,7 +23,7 @@ import {
   type Group,
 } from '../lib/frigate';
 import { useSession } from '../lib/session';
-import { colors } from '../lib/theme';
+import { colors, fonts } from '../lib/theme';
 
 // Pantalla para cambiar los nombres de las cámaras y armar los grupos (locaciones).
 // Los cambios se guardan en el server, así se ven igual en todos los teléfonos y en Frigate.
@@ -34,10 +34,11 @@ let nextKey = 0;
 const newKey = () => `g${++nextKey}`;
 
 export default function Editar() {
-  const { session, refresh } = useSession();
+  const { session, refresh, signOut } = useSession();
   const [cameras, setCameras] = useState<Camera[] | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
   const [groups, setGroups] = useState<EditGroup[]>([]);
+  const [originalGroups, setOriginalGroups] = useState<string[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -51,6 +52,7 @@ export default function Editar() {
       setCameras(setup.cameras);
       setNames(Object.fromEntries(setup.cameras.map((c) => [c.name, c.customName])));
       setGroups(setup.groups.map((g) => ({ ...g, key: newKey() })));
+      setOriginalGroups(setup.groups.map((g) => g.name));
       setDirty(false);
     } catch (e) {
       setError(e instanceof AuthError ? 'La sesión venció. Volvé a entrar.' : 'No hay conexión con el server.');
@@ -134,11 +136,11 @@ export default function Editar() {
     setSaving(true);
     try {
       try {
-        await saveLayout(session, cameras, names, groups);
+        await saveLayout(session, cameras, names, groups, originalGroups);
       } catch (e) {
         if (!(e instanceof AuthError)) throw e;
         const fresh = await refresh();
-        await saveLayout(fresh ?? session, cameras, names, groups);
+        await saveLayout(fresh ?? session, cameras, names, groups, originalGroups);
       }
       setDirty(false);
       router.back();
@@ -160,7 +162,7 @@ export default function Editar() {
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Stack.Screen
         options={{
-          title: 'Editar nombres y grupos',
+          title: 'Editar',
           headerRight: () =>
             saving ? (
               <ActivityIndicator color={colors.accent} />
@@ -201,14 +203,16 @@ export default function Editar() {
                   />
                   <SmallButton label="↑" onPress={() => move(g.key, -1)} disabled={i === 0} />
                   <SmallButton label="↓" onPress={() => move(g.key, 1)} disabled={i === groups.length - 1} />
-                  <SmallButton label="Borrar" onPress={() => remove(g)} danger />
                 </View>
-                <Pressable onPress={() => setOpen(isOpen ? null : g.key)} hitSlop={6}>
-                  <Text style={styles.link}>
-                    {g.cameras.length === 1 ? '1 cámara' : `${g.cameras.length} cámaras`} ·{' '}
-                    {isOpen ? 'Listo' : 'Elegir cámaras'}
-                  </Text>
-                </Pressable>
+                <View style={styles.rowBetween}>
+                  <Pressable onPress={() => setOpen(isOpen ? null : g.key)} hitSlop={6}>
+                    <Text style={styles.link}>
+                      {g.cameras.length === 1 ? '1 cámara' : `${g.cameras.length} cámaras`} ·{' '}
+                      {isOpen ? 'Listo' : 'Elegir cámaras'}
+                    </Text>
+                  </Pressable>
+                  <SmallButton label="Borrar grupo" onPress={() => remove(g)} danger />
+                </View>
                 {!isOpen && g.cameras.length > 0 && (
                   <Text style={styles.muted} numberOfLines={2}>
                     {g.cameras.map(labelOf).join(', ')}
@@ -250,6 +254,27 @@ export default function Editar() {
               />
             </View>
           ))}
+
+          <Text style={[styles.section, styles.spaced]}>Cuenta</Text>
+          <Text style={styles.help}>Conectado a {session?.server} como {session?.user}.</Text>
+          <Pressable
+            style={styles.button}
+            onPress={() =>
+              Alert.alert('Cerrar sesión', 'Vas a tener que poner la clave de nuevo para entrar.', [
+                { text: 'Cancelar', style: 'cancel' },
+                {
+                  text: 'Cerrar sesión',
+                  style: 'destructive',
+                  onPress: async () => {
+                    await signOut();
+                    router.replace('/login');
+                  },
+                },
+              ])
+            }
+          >
+            <Text style={[styles.buttonText, styles.danger]}>Cerrar sesión</Text>
+          </Pressable>
         </ScrollView>
       )}
     </KeyboardAvoidingView>
@@ -270,11 +295,12 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
   content: { padding: 16, paddingBottom: 48, gap: 10, maxWidth: 720, width: '100%', alignSelf: 'center' },
-  section: { color: colors.text, fontSize: 18, fontWeight: '700' },
+  section: { color: colors.text, fontSize: 18, fontFamily: fonts.display },
   spaced: { marginTop: 18 },
   help: { color: colors.muted, fontSize: 13 },
   card: { backgroundColor: colors.panel, borderColor: colors.border, borderWidth: 1, borderRadius: 10, padding: 12, gap: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   input: {
     backgroundColor: colors.tile,
     color: colors.text,
@@ -301,7 +327,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   boxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  tick: { color: colors.bg, fontSize: 14, fontWeight: '800' },
+  tick: { color: colors.onAccent, fontSize: 14, fontWeight: '800' },
   checkText: { color: colors.text, fontSize: 15 },
   nameRow: { gap: 4 },
   camId: { color: colors.muted, fontSize: 12 },

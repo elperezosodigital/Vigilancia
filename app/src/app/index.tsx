@@ -22,7 +22,7 @@ const ALL = 'Todas';
 const REFRESH_MS = 2000;
 
 export default function Mosaic() {
-  const { ready, session, refresh, signOut } = useSession();
+  const { ready, session, refresh } = useSession();
   const [setup, setSetup] = useState<FrigateSetup | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [group, setGroup] = useState(ALL);
@@ -122,15 +122,6 @@ export default function Mosaic() {
               <Pressable onPress={() => router.push('/grabaciones')} hitSlop={8}>
                 <Text style={styles.headerLink}>Grabaciones</Text>
               </Pressable>
-              <Pressable
-                onPress={async () => {
-                  await signOut();
-                  router.replace('/login');
-                }}
-                hitSlop={8}
-              >
-                <Text style={styles.headerMuted}>Salir</Text>
-              </Pressable>
             </View>
           ),
         }}
@@ -169,7 +160,6 @@ export default function Mosaic() {
                 <View style={styles.tile}>
                   <View style={[styles.image, styles.sleepy]}>
                     <Text style={styles.externalIcon}>↗︎</Text>
-                    <Text style={styles.sleepyText}>{tile.ext.note}</Text>
                     <Text style={styles.externalAction}>Abrir app Eufy</Text>
                   </View>
                   <View style={styles.caption}>
@@ -232,7 +222,6 @@ const styles = StyleSheet.create({
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: colors.bg },
   headerButtons: { flexDirection: 'row', gap: 18, alignItems: 'center' },
   headerLink: { color: colors.accent, fontSize: 15, fontWeight: '600' },
-  headerMuted: { color: colors.muted, fontSize: 15 },
   tabs: { paddingHorizontal: 8, paddingVertical: 10, gap: 8 },
   tab: {
     paddingHorizontal: 14,
@@ -243,8 +232,8 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   tabActive: { backgroundColor: colors.accent, borderColor: colors.accent },
-  tabText: { color: colors.text, fontSize: 14, fontWeight: '600' },
-  tabTextActive: { color: colors.bg },
+  tabText: { color: colors.text, fontSize: 14, fontWeight: '700' },
+  tabTextActive: { color: colors.onAccent },
   tile: { borderRadius: 10, overflow: 'hidden', backgroundColor: colors.tile },
   image: { width: '100%', aspectRatio: 16 / 9, backgroundColor: colors.tile },
   caption: {
@@ -261,7 +250,7 @@ const styles = StyleSheet.create({
   },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.accent },
   dotSleepy: { backgroundColor: colors.solar },
-  sleepy: { alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 12, paddingBottom: 18 },
+  sleepy: { alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 12, paddingBottom: 28 },
   sleepyIcon: { color: colors.solar, fontSize: 28 },
   sleepyText: { color: colors.muted, fontSize: 12, textAlign: 'center' },
   externalIcon: { color: colors.accent, fontSize: 24 },

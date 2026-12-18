@@ -122,6 +122,7 @@ export async function saveLayout(
   cameras: Camera[],
   names: Record<string, string>,
   groups: Group[],
+  originalGroups: string[],
 ): Promise<void> {
   const camerasData: Record<string, { friendly_name: string | null }> = {};
   for (const cam of cameras) {
@@ -131,7 +132,10 @@ export async function saveLayout(
     if (next === '' && cam.customName === '') continue;
     camerasData[cam.name] = { friendly_name: next === '' ? null : next };
   }
-  const groupsData: Record<string, { cameras: string[]; icon: string; order: number }> = {};
+  const groupsData: Record<string, { cameras: string[]; icon: string; order: number } | null> = {};
+  // Un grupo borrado o renombrado se manda en null: Frigate lo saca del config.yml.
+  const kept = new Set(groups.map((g) => g.name.trim()));
+  for (const old of originalGroups) if (!kept.has(old)) groupsData[old] = null;
   groups.forEach((g, i) => {
     groupsData[g.name.trim()] = { cameras: g.cameras, icon: g.icon ?? 'generic', order: i + 1 };
   });
@@ -143,7 +147,7 @@ export async function saveLayout(
     method: 'PUT',
     credentials: 'include',
     headers: { ...authHeaders(session), 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '1' },
-    body: JSON.stringify({ requires_restart: 0, replace_paths: ['camera_groups'], config_data: configData }),
+    body: JSON.stringify({ requires_restart: 0, config_data: configData }),
   });
   if (res.status === 401) throw new AuthError('La sesión venció');
   if (res.status === 403) throw new PermissionError('Solo el usuario admin puede cambiar nombres y grupos.');

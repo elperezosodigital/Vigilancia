@@ -2,6 +2,8 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
+  ImageBackground,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -14,7 +16,7 @@ import {
 
 import { AuthError } from '../lib/frigate';
 import { useSession } from '../lib/session';
-import { colors } from '../lib/theme';
+import { brand, fonts } from '../lib/theme';
 
 export default function Login() {
   const { session, signIn } = useSession();
@@ -46,82 +48,93 @@ export default function Login() {
   }
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        <View style={styles.card}>
-          <Text style={styles.title}>Conectar al server</Text>
-          <Text style={styles.label}>Dirección</Text>
-          <TextInput
-            style={styles.input}
-            value={server}
-            onChangeText={setServer}
-            placeholder="https://server.tu-red.ts.net"
-            placeholderTextColor={colors.muted}
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="url"
-          />
-          <Text style={styles.label}>Usuario</Text>
-          <TextInput
-            style={styles.input}
-            value={user}
-            onChangeText={setUser}
-            autoCapitalize="none"
-            autoCorrect={false}
-            textContentType="username"
-          />
-          <Text style={styles.label}>Clave</Text>
-          <TextInput
-            style={styles.input}
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-            textContentType="password"
-            onSubmitEditing={submit}
-          />
-          {error ? <Text style={styles.error}>{error}</Text> : null}
-          <Pressable style={[styles.button, busy && styles.buttonBusy]} onPress={submit} disabled={busy}>
-            {busy ? <ActivityIndicator color={colors.bg} /> : <Text style={styles.buttonText}>Entrar</Text>}
-          </Pressable>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+    <ImageBackground source={require('../../assets/marca/fondo-selva.jpg')} resizeMode="cover" style={styles.flex}>
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+          <View style={styles.card}>
+            <Image source={require('../../assets/marca/logo-nombre.png')} style={styles.logo} />
+            <Text style={styles.title}>VIGILANCIA</Text>
+            <Text style={styles.subtitle}>Conectá la app a tu server</Text>
+            <Text style={styles.label}>Dirección</Text>
+            <TextInput
+              style={styles.input}
+              value={server}
+              onChangeText={setServer}
+              placeholder="https://server.tu-red.ts.net"
+              placeholderTextColor={brand.tintaSuave}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+            />
+            <Text style={styles.label}>Usuario</Text>
+            <TextInput
+              style={styles.input}
+              value={user}
+              onChangeText={setUser}
+              autoCapitalize="none"
+              autoCorrect={false}
+              textContentType="username"
+            />
+            <Text style={styles.label}>Clave</Text>
+            <TextInput
+              style={styles.input}
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              textContentType="password"
+              onSubmitEditing={submit}
+            />
+            {error ? <Text style={styles.error}>{error}</Text> : null}
+            <Pressable style={[styles.button, busy && styles.buttonBusy]} onPress={submit} disabled={busy}>
+              {busy ? <ActivityIndicator color={brand.crema} /> : <Text style={styles.buttonText}>ENTRAR</Text>}
+            </Pressable>
+          </View>
+          <Text style={styles.footer}>Hecho por El Perezoso Digital</Text>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </ImageBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1, backgroundColor: colors.bg },
-  container: { flexGrow: 1, justifyContent: 'center', padding: 20 },
+  flex: { flex: 1, backgroundColor: brand.verdeNoche },
+  container: { flexGrow: 1, justifyContent: 'center', padding: 20, paddingVertical: 48 },
   card: {
     width: '100%',
-    maxWidth: 460,
+    maxWidth: 440,
     alignSelf: 'center',
-    backgroundColor: colors.panel,
-    borderRadius: 14,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: colors.border,
+    backgroundColor: brand.crema,
+    borderRadius: 18,
+    padding: 22,
+    shadowColor: '#000',
+    shadowOpacity: 0.35,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 10,
   },
-  title: { color: colors.text, fontSize: 22, fontWeight: '700', marginBottom: 12 },
-  label: { color: colors.muted, fontSize: 13, marginTop: 12, marginBottom: 6 },
+  logo: { width: 170, height: 173, alignSelf: 'center', resizeMode: 'contain' },
+  title: { color: brand.verdeNoche, fontFamily: fonts.display, fontSize: 26, textAlign: 'center', marginTop: 6 },
+  subtitle: { color: brand.tintaSuave, fontSize: 14, textAlign: 'center', marginTop: 2, marginBottom: 4 },
+  label: { color: brand.tinta, fontSize: 13, fontWeight: '700', marginTop: 14, marginBottom: 6 },
   input: {
-    backgroundColor: colors.bg,
-    color: colors.text,
-    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    color: brand.tinta,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: brand.crema2,
     paddingHorizontal: 12,
     paddingVertical: 12,
     fontSize: 16,
   },
-  error: { color: colors.danger, marginTop: 14 },
+  error: { color: '#B42318', marginTop: 14 },
   button: {
-    marginTop: 20,
-    backgroundColor: colors.accent,
-    borderRadius: 10,
-    paddingVertical: 14,
+    marginTop: 22,
+    backgroundColor: brand.verdeSelva,
+    borderRadius: 12,
+    paddingVertical: 15,
     alignItems: 'center',
   },
   buttonBusy: { opacity: 0.7 },
-  buttonText: { color: colors.bg, fontSize: 16, fontWeight: '700' },
+  buttonText: { color: brand.crema, fontFamily: fonts.digital, fontSize: 16, letterSpacing: 1 },
+  footer: { color: brand.crema, opacity: 0.85, textAlign: 'center', marginTop: 18, fontSize: 12 },
 });
