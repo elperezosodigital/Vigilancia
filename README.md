@@ -218,7 +218,7 @@ En Android el aviso trae la foto. En iPhone por ahora llega solo con texto: la f
 
 ### Compilar desde GitHub (sin la Mac)
 
-En el repo: *Actions > Compilar la app > Run workflow*. Compila en Expo con el secreto `EXPO_TOKEN`; el enlace al APK queda en el resumen. Para que suba solo a TestFlight necesita, una vez, estos secretos del repo (*Settings > Secrets and variables > Actions*): `ASC_APP_ID` (el *Apple ID* numérico de la app en App Store Connect > App Information), `ASC_API_KEY_ID`, `ASC_ISSUER_ID` y `ASC_API_KEY_P8` (el texto completo del archivo .p8 de App Store Connect > Users and Access > Integrations > App Store Connect API). Con *solo-testflight* sube la última compilación sin compilar de nuevo.
+En el repo: *Actions > Compilar la app > Run workflow*. Compila en Expo con el secreto `EXPO_TOKEN`; el enlace al APK queda en el resumen. Para subir a TestFlight usa la clave de App Store Connect que EAS ya guardó (*[Expo] EAS Submit*); solo necesita `ascAppId` en `app/eas.json` (el *Apple ID* numérico de la app en App Store Connect > Información de la app). Con *solo-testflight* sube la última compilación sin compilar de nuevo.
 
 ### Compilar para iPhone y iPad (TestFlight)
 

@@ -60,21 +60,21 @@ jobs:
         run: npx eas-cli@latest build -p ios --profile production --non-interactive --wait
       - name: Subir a TestFlight
         if: (inputs.plataforma == 'todas' || inputs.plataforma == 'ios' || inputs.plataforma == 'solo-testflight') && inputs.testflight
-        # Clave de App Store Connect guardada como secretos del repo (README, sección 5).
+        # Usa la clave de App Store Connect que EAS ya guardó ("[Expo] EAS Submit").
+        # Solo hace falta el número de la app (ascAppId en eas.json, no es secreto).
+        # Si están los secretos ASC_*, usa esa clave en su lugar.
         env:
-          ASC_APP_ID: ${{ secrets.ASC_APP_ID }}
           ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
         run: |
-          for v in ASC_APP_ID ASC_API_KEY_ID ASC_ISSUER_ID ASC_API_KEY_P8; do
-            if [ -z "${!v}" ]; then echo "Falta el secreto $v en el repo (README, sección 5): no se sube a TestFlight."; exit 1; fi
-          done
-          printf '%s\n' "$ASC_API_KEY_P8" > "$RUNNER_TEMP/asc.p8"
-          node -e '
-            const fs=require("fs"); const e=JSON.parse(fs.readFileSync("eas.json","utf8"));
-            e.submit=e.submit||{}; e.submit.production={...(e.submit.production||{}), ios:{
-              ascAppId:process.env.ASC_APP_ID, ascApiKeyPath:process.env.RUNNER_TEMP+"/asc.p8",
-              ascApiKeyId:process.env.ASC_API_KEY_ID, ascApiKeyIssuerId:process.env.ASC_ISSUER_ID}};
-            fs.writeFileSync("eas.json", JSON.stringify(e,null,2));'
+          node -e 'const e=require("./eas.json"); if(!e.submit?.production?.ios?.ascAppId){console.log("Falta ascAppId en app/eas.json (el Apple ID de la app en App Store Connect)."); process.exit(1)}'
+          if [ -n "$ASC_API_KEY_P8" ] && [ -n "$ASC_API_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ]; then
+            printf '%s\n' "$ASC_API_KEY_P8" > "$RUNNER_TEMP/asc.p8"
+            node -e '
+              const fs=require("fs"); const e=JSON.parse(fs.readFileSync("eas.json","utf8"));
+              Object.assign(e.submit.production.ios,{ascApiKeyPath:process.env.RUNNER_TEMP+"/asc.p8",
+                ascApiKeyId:process.env.ASC_API_KEY_ID, ascApiKeyIssuerId:process.env.ASC_ISSUER_ID});
+              fs.writeFileSync("eas.json", JSON.stringify(e,null,2));'
+          fi
           npx eas-cli@latest submit -p ios --latest --profile production --non-interactive
