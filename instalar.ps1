@@ -178,6 +178,27 @@ if ($?) { Write-Host 'Listo: el server busca cambios en GitHub cada 5 minutos (r
 else { Write-Host 'No pude crear la tarea de actualización automática.' -ForegroundColor Yellow }
 }
 
+# Medición del procesador, cada minuto. También se crea en las actualizaciones automáticas.
+$tareaCpu = 'Vigilancia - medir CPU'
+if (-not (Get-ScheduledTask -TaskName $tareaCpu -ErrorAction SilentlyContinue)) {
+    Write-Paso 'Medición del procesador cada minuto'
+    $scriptCpu = Join-Path $PSScriptRoot 'medir-cpu.ps1'
+    $conhostCpu = Join-Path $env:WINDIR 'System32\conhost.exe'
+    if (Test-Path $conhostCpu) {
+        $accionCpu = New-ScheduledTaskAction -Execute $conhostCpu -WorkingDirectory $PSScriptRoot `
+            -Argument "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$scriptCpu`""
+    } else {
+        $accionCpu = New-ScheduledTaskAction -Execute 'powershell.exe' -WorkingDirectory $PSScriptRoot `
+            -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$scriptCpu`""
+    }
+    $disparoCpu = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 1)
+    $quienCpu = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Highest
+    $ajustesCpu = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 3) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+    Register-ScheduledTask -TaskName $tareaCpu -Action $accionCpu -Trigger $disparoCpu -Principal $quienCpu -Settings $ajustesCpu -Force | Out-Null
+    if ($?) { Write-Host 'Listo: el uso del procesador se ve en la app, en Estado.' }
+    else { Write-Host 'No pude crear la tarea que mide el procesador.' -ForegroundColor Yellow }
+}
+
 Write-Paso 'Listo'
 Write-Host 'Frigate:            https://localhost:8971'
 Write-Host 'Panel Wyze Bridge:  http://localhost:5080'

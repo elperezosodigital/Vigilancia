@@ -16,6 +16,7 @@ const EXPO_TOKEN = process.env.EXPO_ACCESS_TOKEN || '';
 const POLL_MS = Number(process.env.AVISOS_POLL_MS || 5000);
 const SUMMARY_HOUR = Number(process.env.AVISOS_RESUMEN_HORA || 20);
 const DATA = process.env.AVISOS_DATA || '/data/avisos.json';
+const CPU_DIR = process.env.CPU_DIR || '/data'; // lo escribe medir-cpu.ps1 desde Windows
 const DRY = process.env.AVISOS_PRUEBA === '1'; // en la prueba de GitHub no manda nada afuera
 
 const LABELS = { person: 'Persona', car: 'Auto', motorcycle: 'Moto', bicycle: 'Bici', truck: 'Camión', bus: 'Bus', dog: 'Perro', cat: 'Gato', package: 'Paquete' };
@@ -301,6 +302,35 @@ async function maybeDailySummary() {
   await push(messages);
 }
 
+// ---------- procesador ----------
+// Última medida y la historia de 24 horas, resumida en tramos de media hora.
+const CPU_SLOT = 1800;
+function cpuReport(nowSec = Date.now() / 1000) {
+  const path = require('node:path');
+  let last;
+  try {
+    last = JSON.parse(fs.readFileSync(path.join(CPU_DIR, 'cpu.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+  const slots = Array.from({ length: 48 }, () => ({ sum: 0, n: 0, max: 0 }));
+  const first = (Math.floor(nowSec / CPU_SLOT) - 47) * CPU_SLOT;
+  let csv = '';
+  try {
+    csv = fs.readFileSync(path.join(CPU_DIR, 'cpu-historial.csv'), 'utf8');
+  } catch {}
+  for (const line of csv.split(/\r?\n/)) {
+    const [t, cpu] = line.split(',').map(Number);
+    const s = slots[Math.floor((t - first) / CPU_SLOT)];
+    if (!line || !s || !Number.isFinite(cpu)) continue;
+    s.sum += cpu;
+    s.n += 1;
+    s.max = Math.max(s.max, cpu);
+  }
+  const history = slots.map((s, i) => ({ t: first + i * CPU_SLOT, avg: s.n ? Math.round(s.sum / s.n) : null, max: s.n ? Math.round(s.max) : null }));
+  return { ...last, stale: nowSec - last.at > 300, history };
+}
+
 // ---------- rutas ----------
 const routes = async (req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -334,6 +364,13 @@ const routes = async (req, res) => {
   const token = body.token || url.searchParams.get('token') || '';
   const isAdmin = prof.role === 'admin';
   const allowed = isAdmin ? null : prof.allowed;
+
+  // Los nombres de los programas del server solo los ve el admin.
+  if (path === '/cpu' && req.method === 'GET') {
+    if (!isAdmin) return send(res, 403, { error: 'Solo admin' });
+    const r = cpuReport();
+    return r ? send(res, 200, r) : send(res, 404, { error: 'Todavía no hay mediciones' });
+  }
 
   if (path === '/resumen' && req.method === 'GET') {
     const now = Date.now() / 1000;

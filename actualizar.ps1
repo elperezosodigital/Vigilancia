@@ -68,7 +68,7 @@ try {
         exit 1
     }
 
-    $tocaServicios = $cambios | Where-Object { $_ -match '^(docker-compose\.yml|instalar\.ps1|\.env\.example)$' }
+    $tocaServicios = $cambios | Where-Object { $_ -match '^(docker-compose\.yml|instalar\.ps1|medir-cpu\.ps1|\.env\.example)$' }
     $tocaAvisos = $cambios | Where-Object { $_ -match '^avisos/' }
 
     if ($tocaServicios) {

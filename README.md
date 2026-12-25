@@ -189,7 +189,7 @@ La app está en `app/`. Muestra:
 - **Grabaciones**: alertas, detecciones y la línea de tiempo de Frigate.
 - **Revisar**: las alertas con foto, filtros, *Marcar todo como visto*, el resumen de hoy y **Buscar** por descripción ("camioneta blanca"; hay que encenderla una vez, usa más procesador).
 - **Grabaciones**: línea de tiempo por hora con marcas, compartir un minuto y **Ver otras cámaras en este mismo momento** (hasta 4, sincronizadas).
-- **Estado** de cámaras, disco y procesador.
+- **Estado** de cámaras, disco y procesador: el uso total del server, el de Docker, el de cada programa y las últimas 24 horas (lo mide `medir-cpu.ps1` cada minuto; en el server se ve con `.\medir-cpu.ps1 -Mostrar`).
 - **Más**: avisos, mosaicos guardados (★), rotación de pestañas, **pantalla fija** para una tablet en la pared (se sale manteniendo apretado el texto de arriba), Face ID, usuarios por locación.
 - **Vivo**: zoom con dos dedos, calidad alta o baja y ventana flotante en iPhone.
 - **Widget** de iPhone y iPad "Última alerta" (se agrega desde la pantalla de inicio). Se actualiza cuando abrís la app.

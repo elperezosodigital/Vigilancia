@@ -4,7 +4,7 @@ import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native
 
 import { OfflineBanner, useConnection } from '../../lib/connection';
 import { bytesText } from '../../lib/format';
-import { fetchStats, type Stats } from '../../lib/frigate';
+import { fetchCpu, fetchStats, type CpuReport, type Stats } from '../../lib/frigate';
 import { useSession } from '../../lib/session';
 import { useSetup } from '../../lib/setup';
 import { colors } from '../../lib/theme';
@@ -25,12 +25,15 @@ export default function Estado() {
   const { setup } = useSetup();
   const { report } = useConnection();
   const [stats, setStats] = useState<Stats | null>(null);
+  const [cpu, setCpu] = useState<CpuReport | null>(null);
   const [loading, setLoading] = useState(false);
   const [updated, setUpdated] = useState<Date | null>(null);
 
   const load = useCallback(async () => {
     if (!session) return;
     setLoading(true);
+    // Si el server todavía no mide el procesador, queda el dato de Frigate.
+    if (setup?.isAdmin) fetchCpu(session).then(setCpu, () => setCpu(null));
     try {
       setStats(await fetchStats(session));
       setUpdated(new Date());
@@ -40,7 +43,7 @@ export default function Estado() {
     } finally {
       setLoading(false);
     }
-  }, [session, report]);
+  }, [session, report, setup?.isAdmin]);
 
   useFocusEffect(
     useCallback(() => {
@@ -61,6 +64,9 @@ export default function Estado() {
   const storage = Object.entries(stats?.service?.storage ?? {}).find(([path]) => path.includes('recordings'))?.[1];
   const usedPct = storage?.total ? Math.round(((storage.used ?? 0) / storage.total) * 100) : null;
   const system = stats?.cpu_usages?.['frigate.full_system'];
+  const live = cpu && !cpu.stale ? cpu : null;
+  const load100 = live ? live.cpu : system?.cpu ? Number(system.cpu) : null;
+  const mem = live ? live.mem : system?.mem ? Number(system.mem) : null;
   const inference = Object.values(stats?.detectors ?? {})[0]?.inference_speed;
 
   return (
@@ -85,9 +91,9 @@ export default function Estado() {
           />
           <Card
             title="Procesador"
-            value={system?.cpu ? `${Math.round(Number(system.cpu))}%` : '—'}
-            note={system?.mem ? `Memoria ${Math.round(Number(system.mem))}%` : ''}
-            bad={!!system?.cpu && Number(system.cpu) > 90}
+            value={load100 !== null ? `${Math.round(load100)}%` : '—'}
+            note={mem !== null ? `Memoria ${Math.round(mem)}%` : ''}
+            bad={load100 !== null && load100 > 90}
           />
           <Card
             title="Detección"
@@ -95,6 +101,8 @@ export default function Estado() {
             note={`Encendido hace ${uptimeText(stats?.service?.uptime)}`}
           />
         </View>
+
+        {cpu ? <CpuPanel cpu={cpu} /> : null}
 
         <Text style={styles.section}>Cámaras</Text>
         {cams.map((c) => (
@@ -111,6 +119,59 @@ export default function Estado() {
           {updated ? ` · actualizado ${updated.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''}
         </Text>
       </ScrollView>
+    </View>
+  );
+}
+
+const CONTAINER_NAMES: Record<string, string> = {
+  frigate: 'Frigate (grabar y detectar)',
+  'wyze-bridge': 'Puente de Wyze',
+  'eufy-bridge': 'Puente de Eufy',
+  avisos: 'Avisos',
+};
+
+const hour = (t: number) => new Date(t * 1000).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
+
+function CpuPanel({ cpu }: { cpu: CpuReport }) {
+  const measured = cpu.history.filter((h) => h.max !== null);
+  const peak = measured.length ? Math.max(...measured.map((h) => h.max ?? 0)) : null;
+  return (
+    <>
+      <Text style={styles.section}>Uso del procesador (100% = los {cpu.cores} núcleos)</Text>
+      {cpu.stale ? <Text style={styles.warn}>La última medida es de las {hour(cpu.at)}. El server dejó de medir.</Text> : null}
+      {!cpu.dockerOk ? <Text style={styles.warn}>Docker no respondió en la última medida.</Text> : null}
+      <View
+        style={styles.chart}
+        accessible
+        accessibilityLabel={peak !== null ? `Últimas 24 horas, pico de ${peak}%` : 'Sin historia todavía'}
+      >
+        {cpu.history.map((h) => (
+          <View key={h.t} style={styles.slot}>
+            <View style={[styles.bar, { height: `${h.avg ?? 0}%` }, (h.avg ?? 0) > 90 && styles.dotDown]} />
+          </View>
+        ))}
+      </View>
+      <View style={styles.chartFoot}>
+        <Text style={styles.cardNote}>Hace 24 h</Text>
+        <Text style={styles.cardNote}>{peak !== null ? `Pico ${peak}%` : ''}</Text>
+        <Text style={styles.cardNote}>Ahora</Text>
+      </View>
+      <CpuRow name="Todo Docker" value={cpu.docker} />
+      {cpu.containers.map((c) => (
+        <CpuRow key={c.name} name={CONTAINER_NAMES[c.name] ?? c.name} value={c.cpu} indent />
+      ))}
+      {cpu.programs.map((p) => (
+        <CpuRow key={p.name} name={p.name} value={p.cpu} />
+      ))}
+    </>
+  );
+}
+
+function CpuRow({ name, value, indent }: { name: string; value: number; indent?: boolean }) {
+  return (
+    <View style={[styles.row, indent && styles.indent]}>
+      <Text style={styles.name}>{name}</Text>
+      <Text style={styles.value}>{value.toFixed(1)}%</Text>
     </View>
   );
 }
@@ -156,5 +217,21 @@ const styles = StyleSheet.create({
   name: { flex: 1, color: colors.text, fontSize: 15 },
   value: { color: colors.muted, fontSize: 13 },
   down: { color: colors.danger, fontWeight: '700' },
+  warn: { color: colors.danger, fontSize: 13, marginBottom: 6 },
+  chart: {
+    height: 90,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 2,
+    backgroundColor: colors.panel,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 8,
+  },
+  slot: { flex: 1, height: '100%', justifyContent: 'flex-end' },
+  bar: { backgroundColor: colors.accent, borderRadius: 2 },
+  chartFoot: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4, marginBottom: 6 },
+  indent: { paddingLeft: 18 },
   footer: { color: colors.muted, fontSize: 12, textAlign: 'center', marginTop: 16 },
 });

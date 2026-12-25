@@ -352,6 +352,24 @@ export function fetchStats(session: Session): Promise<Stats> {
   return api<Stats>(session, '/api/stats', { fresh: true });
 }
 
+// Uso del procesador medido desde Windows (medir-cpu.ps1), en % del server completo.
+export type CpuReport = {
+  at: number;
+  cores: number;
+  cpu: number;
+  mem: number;
+  docker: number;
+  dockerOk: boolean;
+  stale: boolean;
+  containers: { name: string; cpu: number; mem: string }[];
+  programs: { name: string; cpu: number }[];
+  history: { t: number; avg: number | null; max: number | null }[];
+};
+
+export function fetchCpu(session: Session): Promise<CpuReport> {
+  return api<CpuReport>(session, '/avisos/cpu', { fresh: true });
+}
+
 // --- Usuarios (solo admin) ---
 
 export type FrigateUser = { username: string; role: string };
