@@ -167,6 +167,14 @@ jobs:
           printf '%s,40,30\n%s,60,30\n' $((now-3600)) $now | sudo tee avisos-datos/cpu-historial.csv >/dev/null
           curl -sf "${A[@]}" $av/cpu | python3 -c "import json,sys; r=json.load(sys.stdin); assert r['cpu']==42.5 and not r['stale'] and len(r['history'])==48 and r['history'][-1]['max']==60, r; print('cpu OK')"
           code=$(curl -s -o /dev/null -w '%{http_code}' $av/cpu); echo "cpu sin sesión: $code"; test "$code" = "401"
+          # Botón Avisos: apagado de fábrica; enciende y apaga solo las cámaras con detección
+          enc() { curl -sf -b jar -H 'X-Cache-Bypass: 1' -k $base/api/config | python3 -c "import json,sys; print(','.join(sorted(k for k,v in json.load(sys.stdin)['cameras'].items() if v['enabled'])))"; }
+          for i in $(seq 1 15); do test -z "$(enc)" && break; sleep 3; done
+          test -z "$(enc)" && echo 'avisos apagados: ninguna cámara detecta'
+          curl -sf "${A[@]}" -X POST -d '{"on":true}' $av/deteccion; echo
+          sleep 2; test "$(enc)" = "bedroom,kitchen,living_room" && echo 'avisos encendidos: detectan 3'
+          curl -sf "${A[@]}" -X POST -d '{"on":false}' $av/deteccion; echo
+          sleep 2; test -z "$(enc)" && echo 'apagar de nuevo OK'
           # Botón Grabar: sin cuenta de Wyze no hay cámara, así que grabar tiene que avisar el error
           sudo mkdir -p grabaciones/sala/2026/01/02; printf 'video de prueba' | sudo tee grabaciones/sala/2026/01/02/03-04-05.mp4 >/dev/null
           code=$(curl -s "${A[@]}" -o /dev/null -w '%{http_code}' -X POST -d '{"camera":"sala","on":true}' $av/grabar); echo "grabar sin cámara: $code"; test "$code" = "502"

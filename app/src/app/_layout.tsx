@@ -22,9 +22,11 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 function NotificationTaps() {
   const last = Notifications.useLastNotificationResponse();
   useEffect(() => {
-    const data = last?.notification.request.content.data as { reviewId?: string; summary?: boolean } | undefined;
+    const data = last?.notification.request.content.data as { reviewId?: string; camera?: string; live?: boolean; summary?: boolean } | undefined;
     if (!data || last?.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
-    if (data.reviewId) router.push({ pathname: '/evento/[id]', params: { id: data.reviewId } });
+    // Sin grabación automática no hay clip: se abre la cámara en vivo.
+    if (data.live && data.camera) router.push({ pathname: '/camara/[name]', params: { name: data.camera } });
+    else if (data.reviewId) router.push({ pathname: '/evento/[id]', params: { id: data.reviewId } });
     else if (data.summary) router.navigate('/revisar');
     Notifications.clearLastNotificationResponseAsync?.().catch(() => undefined);
   }, [last]);

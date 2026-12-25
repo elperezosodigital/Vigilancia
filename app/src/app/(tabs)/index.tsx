@@ -15,6 +15,7 @@ import {
 
 type ViewToken = { key: string };
 
+import { AlertsButton } from '../../components/AlertsButton';
 import { LivePanel } from '../../components/LivePanel';
 import { OfflineBanner, useConnection } from '../../lib/connection';
 import { EXTERNAL_CAMERAS, openExternalApp, type ExternalCamera } from '../../lib/external';
@@ -195,6 +196,7 @@ export default function Mosaic() {
           >
             <Text style={styles.tabText}>{live ? '● En vivo' : 'Fotos'}</Text>
           </Pressable>
+          {setup?.isAdmin && !kiosk ? <AlertsButton session={session} /> : null}
           {tabs.map((t) => (
             <Pressable
               key={t}

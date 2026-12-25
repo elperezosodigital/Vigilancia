@@ -15,6 +15,7 @@ import {
   type AvisosPrefs,
   type Home,
 } from '../lib/avisos';
+import { AlertsButton } from '../components/AlertsButton';
 import { api } from '../lib/frigate';
 import { useSession } from '../lib/session';
 import { useSetup } from '../lib/setup';
@@ -112,7 +113,16 @@ export default function AvisosScreen() {
     <ScrollView style={styles.flex} contentContainerStyle={styles.content}>
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
-      <SwitchRow title="Avisos" note="Apagar sin borrar los ajustes" value={prefs.enabled} onChange={(v) => update({ enabled: v })} />
+      {setup?.isAdmin ? (
+        <View style={styles.row}>
+          <View style={styles.flex1}>
+            <Text style={styles.title}>Detección en el server</Text>
+            <Text style={styles.note}>Apagada no avisa a ningún teléfono y no gasta procesador</Text>
+          </View>
+          <AlertsButton session={session} />
+        </View>
+      ) : null}
+      <SwitchRow title="Avisos en este teléfono" note="Apagar sin borrar los ajustes" value={prefs.enabled} onChange={(v) => update({ enabled: v })} />
 
       <Text style={styles.section}>Silenciar</Text>
       <View style={styles.row}>

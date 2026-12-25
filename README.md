@@ -188,6 +188,7 @@ La app está en `app/`. Muestra:
 - **En vivo**: tocás una cámara y abre el video en tiempo real.
 - **Grabaciones**: alertas, detecciones y la línea de tiempo de Frigate.
 - **Revisar**: las alertas con foto, filtros, *Marcar todo como visto*, el resumen de hoy y **Buscar** por descripción ("camioneta blanca"; hay que encenderla una vez, usa más procesador).
+- **Botón Avisos** (🔔, solo admin), arriba del mosaico: enciende o apaga la detección de personas en bedroom, living_room y kitchen y los avisos de ese teléfono. Viene apagado; apagado no gasta procesador.
 - **Botón Grabar** (solo admin), dentro de cada cámara: ninguna cámara graba sola. El video queda en `grabaciones\` del server, se corta solo a los 30 minutos y se ve, comparte o borra en Grabaciones > *Videos del botón Grabar*.
 - **Grabaciones**: línea de tiempo por hora con marcas, compartir un minuto y **Ver otras cámaras en este mismo momento** (hasta 4, sincronizadas).
 - **Estado** de cámaras, disco y procesador: el uso total del server, el de Docker, el de cada programa y las últimas 24 horas (lo mide `medir-cpu.ps1` cada minuto; en el server se ve con `.\medir-cpu.ps1 -Mostrar`).

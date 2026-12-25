@@ -197,9 +197,11 @@ function cameraLabel(name) {
   return cameraNames[name] || name.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 }
 let cameraNames = {};
+let recordsAlone = false; // si Frigate no graba solo, un aviso no tiene clip: abre la cámara en vivo
 async function loadNames() {
   try {
     const c = await getJson(FRIGATE_API + '/config');
+    recordsAlone = !!c.record?.enabled;
     cameraNames = Object.fromEntries(Object.entries(c.cameras || {}).map(([k, v]) => [k, v.friendly_name || k]));
   } catch {}
 }
@@ -210,11 +212,11 @@ function messageFor(device, review) {
   const msg = {
     to: device.token,
     title: `${what} en ${cameraLabel(review.camera)}`,
-    body: review.severity === 'alert' ? 'Tocá para ver el clip' : 'Detección · tocá para ver',
+    body: recordsAlone ? 'Tocá para ver el clip' : 'Tocá para ver en vivo',
     sound: 'default',
     priority: 'high',
     channelId: 'alertas',
-    data: { reviewId: review.id, camera: review.camera, t: review.start_time },
+    data: { reviewId: review.id, camera: review.camera, t: review.start_time, live: !recordsAlone },
   };
   if (device.base && device.key) {
     msg.richContent = { image: `${device.base}/avisos/foto/${encodeURIComponent(review.id)}?k=${device.key}` };
@@ -329,6 +331,30 @@ function cpuReport(nowSec = Date.now() / 1000) {
   }
   const history = slots.map((s, i) => ({ t: first + i * CPU_SLOT, avg: s.n ? Math.round(s.sum / s.n) : null, max: s.n ? Math.round(s.max) : null }));
   return { ...last, stale: nowSec - last.at > 300, history };
+}
+
+// ---------- botón Avisos (encender y apagar la detección) ----------
+// Apagado, Frigate suelta las cámaras y no gasta procesador en buscar personas.
+// Solo toca las que están encendidas en config.yml; las demás son solo en vivo.
+db.detect ??= false;
+async function detectState() {
+  const c = await getJson(FRIGATE_API + '/config', { 'X-Cache-Bypass': '1' });
+  return Object.entries(c.cameras || {})
+    .filter(([, v]) => v.enabled_in_config)
+    .map(([name, v]) => ({ name, on: !!v.enabled }));
+}
+async function applyDetect() {
+  const cams = await detectState();
+  for (const cam of cams.filter((x) => x.on !== db.detect)) {
+    const r = await fetch(`${FRIGATE_API}/camera/${cam.name}/set/enabled`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '1' },
+      body: JSON.stringify({ value: db.detect ? 'ON' : 'OFF' }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!r.ok) throw new Error(`Frigate respondió ${r.status}`);
+  }
+  return cams.map((x) => x.name);
 }
 
 // ---------- grabar a mano ----------
@@ -453,6 +479,21 @@ const routes = async (req, res) => {
   const isAdmin = prof.role === 'admin';
   const allowed = isAdmin ? null : prof.allowed;
 
+  if (path === '/deteccion' && req.method === 'GET') return send(res, 200, { on: db.detect });
+  if (path === '/deteccion' && req.method === 'POST') {
+    if (!isAdmin) return send(res, 403, { error: 'Solo admin' });
+    const before = db.detect;
+    db.detect = !!body.on;
+    try {
+      const cameras = await applyDetect();
+      save();
+      return send(res, 200, { on: db.detect, cameras });
+    } catch (e) {
+      db.detect = before;
+      return send(res, 502, { error: `No se pudo cambiar: ${e.message}` });
+    }
+  }
+
   if (path === '/grabar' && req.method === 'GET') {
     const active = Object.entries(db.rec)
       .filter(([c]) => !allowed || allowed.includes(c))
@@ -572,5 +613,7 @@ setInterval(loadNames, 300000);
 setInterval(poll, POLL_MS);
 setInterval(maybeDailySummary, 60000);
 setInterval(stopForgotten, 30000);
+// Si Frigate se reinicia puede volver con las cámaras encendidas: se corrige solo.
+setInterval(() => applyDetect().catch(() => {}), 30000);
 stopForgotten();
 poll();
