@@ -15,6 +15,8 @@ import {
 
 type ViewToken = { key: string };
 
+import { AlertsButton } from '../../components/AlertsButton';
+import { LivePanel } from '../../components/LivePanel';
 import { OfflineBanner, useConnection } from '../../lib/connection';
 import { EXTERNAL_CAMERAS, openExternalApp, type ExternalCamera } from '../../lib/external';
 import { authHeaders, fetchStats, snapshotUrl, type Camera } from '../../lib/frigate';
@@ -43,6 +45,7 @@ export default function Mosaic() {
   const [stamp, setStamp] = useState(() => Date.now());
   const [down, setDown] = useState<Set<string>>(new Set());
   const [visibleKeys, setVisibleKeys] = useState<Set<string>>(new Set());
+  const [live, setLive] = useState(true); // en vivo, o fotos cada 3 segundos (gasta menos datos)
   const frozen = useRef<Record<string, number>>({});
   const { width } = useWindowDimensions();
   const { views, rotateSeconds, kiosk, setKiosk } = useViews();
@@ -50,10 +53,16 @@ export default function Mosaic() {
   // La pestaña elegida se recuerda entre aperturas.
   useEffect(() => {
     getPref('mosaicGroup', ALL).then(setGroup);
+    getPref('mosaicLive', true).then(setLive);
   }, []);
   const chooseGroup = (g: string) => {
     setGroup(g);
     setPref('mosaicGroup', g);
+  };
+
+  const toggleLive = () => {
+    setPref('mosaicLive', !live);
+    setLive(!live);
   };
 
   // Al volver a esta pantalla se releen nombres y grupos (por si se cambiaron en Editar).
@@ -84,7 +93,7 @@ export default function Mosaic() {
         }
       };
       const start = () => {
-        if (!photos) photos = setInterval(() => setStamp(Date.now()), REFRESH_MS);
+        if (!photos && !live) photos = setInterval(() => setStamp(Date.now()), REFRESH_MS);
         if (!stats) {
           loadStats();
           stats = setInterval(loadStats, STATS_MS);
@@ -101,7 +110,7 @@ export default function Mosaic() {
         stop();
         sub.remove();
       };
-    }, [session, report]),
+    }, [session, report, live]),
   );
 
   const tabs = useMemo(() => {
@@ -150,6 +159,9 @@ export default function Mosaic() {
     return [...cams.map((c): Tile => ({ kind: 'camera', key: c.name, cam: c })), ...externals];
   }, [setup, group, views]);
 
+  const liveCams = useMemo(() => tiles.flatMap((t) => (t.kind === 'camera' ? [t.cam] : [])), [tiles]);
+  const liveExternals = useMemo(() => tiles.flatMap((t) => (t.kind === 'external' ? [t.ext] : [])), [tiles]);
+
   const onViewable = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
     setVisibleKeys(new Set(viewableItems.map((v) => String(v.key))));
   }).current;
@@ -175,6 +187,24 @@ export default function Mosaic() {
           <Text style={styles.kioskExitText}>Pantalla fija · mantené apretado para salir</Text>
         </Pressable>
       ) : null}
+      {kiosk ? null : (
+        <View style={styles.tools}>
+          <Pressable
+            onPress={toggleLive}
+            style={styles.tab}
+            accessibilityLabel={live ? 'Viendo en vivo. Tocá para ver fotos' : 'Viendo fotos. Tocá para ver en vivo'}
+          >
+            <Text style={styles.tabText}>{live ? '● En vivo' : 'Fotos'}</Text>
+          </Pressable>
+          {setup?.isAdmin ? <AlertsButton session={session} /> : null}
+          {setup?.isAdmin ? (
+            <Pressable onPress={() => router.push('/editar')} style={styles.tab}>
+              <Text style={styles.tabText}>Locaciones</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      )}
+      {/* Una pestaña por locación: al elegirla se conectan solo sus cámaras. */}
       <View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
           {tabs.map((t) => (
@@ -210,6 +240,8 @@ export default function Mosaic() {
         <View style={styles.centered}>
           <ActivityIndicator color={colors.accent} />
         </View>
+      ) : live ? (
+        <LivePanel session={session} cameras={liveCams} externals={liveExternals} columns={columns} />
       ) : (
         <FlatList
           key={columns}
@@ -219,7 +251,7 @@ export default function Mosaic() {
           contentContainerStyle={{ padding: gap / 2 }}
           onViewableItemsChanged={onViewable}
           viewabilityConfig={{ itemVisiblePercentThreshold: 10 }}
-          ListEmptyComponent={<Text style={styles.empty}>No hay cámaras en este grupo.</Text>}
+          ListEmptyComponent={<Text style={styles.empty}>No hay cámaras en esta locación.</Text>}
           renderItem={({ item: tile }) =>
             tile.kind === 'external' ? (
               <Pressable style={{ width: tileWidth, margin: gap / 2 }} onPress={() => openExternalApp(tile.ext)}>
@@ -244,8 +276,8 @@ export default function Mosaic() {
                 <View style={styles.tile}>
                   {tile.cam.liveOnly ? (
                     <View style={[styles.image, styles.sleepy]}>
-                      <Text style={styles.sleepyIcon}>☀︎</Text>
-                      <Text style={styles.sleepyText}>Cámara solar · tocá para ver en vivo</Text>
+                      <Text style={styles.sleepyIcon}>▶︎</Text>
+                      <Text style={styles.sleepyText}>Solo en vivo · tocá para verla</Text>
                     </View>
                   ) : (
                     <>
@@ -292,6 +324,7 @@ export default function Mosaic() {
 const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: colors.bg },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: colors.bg },
+  tools: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 8, paddingTop: 10 },
   tabs: { paddingHorizontal: 8, paddingVertical: 10, gap: 8 },
   tab: {
     paddingHorizontal: 14,

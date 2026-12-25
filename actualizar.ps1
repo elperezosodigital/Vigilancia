@@ -68,13 +68,14 @@ try {
         exit 1
     }
 
-    $tocaServicios = $cambios | Where-Object { $_ -match '^(docker-compose\.yml|instalar\.ps1|\.env\.example)$' }
+    $tocaServicios = $cambios | Where-Object { $_ -match '^(docker-compose\.yml|instalar\.ps1|medir-cpu\.ps1|\.env\.example)$' }
     $tocaAvisos = $cambios | Where-Object { $_ -match '^avisos/' }
 
     if ($tocaServicios) {
         Write-Log 'Cambió la instalación: corro instalar.ps1 (solo se recrean los programas que cambiaron).'
         & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'instalar.ps1') -Automatico *>> $log
         Write-Log ("instalar.ps1 terminó con código {0}." -f $LASTEXITCODE)
+        if ($tocaAvisos) { docker compose restart avisos *>> $log }
     } elseif ($tocaAvisos) {
         docker compose restart avisos *>> $log
         Write-Log 'Programa de avisos reiniciado.'

@@ -66,7 +66,7 @@ jobs:
           sed -i 's/^FRIGATE_\(.*\)=$/FRIGATE_\1=prueba/' .env
           cp config/config.inicial.yml config/config.yml
           echo "AVISOS_PRUEBA=1" >> .env   # el programa de avisos no manda nada afuera en la prueba
-          mkdir -p media wyze-bridge eufy-bridge avisos-datos
+          mkdir -p media wyze-bridge eufy-bridge avisos-datos grabaciones
           docker compose --profile eufy pull --quiet
           docker compose --profile eufy up -d
       - name: Frigate responde
@@ -160,6 +160,29 @@ jobs:
           curl -sf $av/salud | python3 -c "import json,sys; s=json.load(sys.stdin); assert any(m['title']=='Aviso de prueba' for m in s['sent']), s; print('aviso de prueba armado OK')"
           code=$(curl -s -o /dev/null -w '%{http_code}' "$av/foto/x?k=mala"); echo "foto con clave mala: $code"; test "$code" = "403"
           curl -sf "${A[@]}" -X DELETE "$av/registro?token=ExponentPushToken%5Bci%5D" >/dev/null && echo 'baja OK'
+          # Uso del procesador: lo mide Windows (medir-cpu.ps1); acá se pone una medida de prueba
+          code=$(curl -s "${A[@]}" -o /dev/null -w '%{http_code}' $av/cpu); echo "cpu sin medidas: $code"; test "$code" = "404"
+          now=$(date +%s)
+          echo "{\"at\":$now,\"cores\":6,\"cpu\":42.5,\"mem\":50,\"docker\":30,\"dockerOk\":true,\"containers\":[],\"programs\":[]}" | sudo tee avisos-datos/cpu.json >/dev/null
+          printf '%s,40,30\n%s,60,30\n' $((now-3600)) $now | sudo tee avisos-datos/cpu-historial.csv >/dev/null
+          curl -sf "${A[@]}" $av/cpu | python3 -c "import json,sys; r=json.load(sys.stdin); assert r['cpu']==42.5 and not r['stale'] and len(r['history'])==48 and r['history'][-1]['max']==60, r; print('cpu OK')"
+          code=$(curl -s -o /dev/null -w '%{http_code}' $av/cpu); echo "cpu sin sesión: $code"; test "$code" = "401"
+          # Botón Avisos: apagado de fábrica; enciende y apaga solo las cámaras con detección
+          enc() { curl -sf -b jar -H 'X-Cache-Bypass: 1' -k $base/api/config | python3 -c "import json,sys; print(','.join(sorted(k for k,v in json.load(sys.stdin)['cameras'].items() if v['enabled'])))"; }
+          for i in $(seq 1 15); do test -z "$(enc)" && break; sleep 3; done
+          test -z "$(enc)" && echo 'avisos apagados: ninguna cámara detecta'
+          curl -sf "${A[@]}" -X POST -d '{"on":true}' $av/deteccion; echo
+          sleep 2; test "$(enc)" = "bedroom,kitchen,living_room" && echo 'avisos encendidos: detectan 3'
+          curl -sf "${A[@]}" -X POST -d '{"on":false}' $av/deteccion; echo
+          sleep 2; test -z "$(enc)" && echo 'apagar de nuevo OK'
+          # Botón Grabar: sin cuenta de Wyze no hay cámara, así que grabar tiene que avisar el error
+          sudo mkdir -p grabaciones/sala/2026/01/02; printf 'video de prueba' | sudo tee grabaciones/sala/2026/01/02/03-04-05.mp4 >/dev/null
+          code=$(curl -s "${A[@]}" -o /dev/null -w '%{http_code}' -X POST -d '{"camera":"sala","on":true}' $av/grabar); echo "grabar sin cámara: $code"; test "$code" = "502"
+          curl -sf "${A[@]}" $av/grabar | python3 -c "import json,sys; r=json.load(sys.stdin); assert r['active']==[] and r['clips'][0]['camera']=='sala', r; print('lista de videos OK')"
+          id='sala%2F2026%2F01%2F02%2F03-04-05.mp4'
+          test "$(curl -sf "${A[@]}" -H 'Range: bytes=0-4' "$av/grabar/video?id=$id")" = "video" && echo 'ver video OK'
+          code=$(curl -s "${A[@]}" -o /dev/null -w '%{http_code}' "$av/grabar/video?id=..%2F..%2Fdata%2Favisos.json"); echo "ruta ajena: $code"; test "$code" = "400"
+          curl -sf "${A[@]}" -X DELETE "$av/grabar/video?id=$id" >/dev/null && test ! -e grabaciones/sala/2026/01/02/03-04-05.mp4 && echo 'borrar video OK'
           # Búsqueda por descripción: apagada de fábrica, la app ofrece encenderla
           curl -sk -b jar "$base/api/events/search?query=auto%20blanco" | tee search.json; echo
           grep -q 'not enabled' search.json && echo 'búsqueda: responde "apagada" como espera la app'
@@ -197,7 +220,7 @@ jobs:
         shell: pwsh
         run: |
           Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
-          $r = @('.\instalar.ps1', '.\preparar-server.ps1', '.\actualizar.ps1') | ForEach-Object {
+          $r = @('.\instalar.ps1', '.\preparar-server.ps1', '.\actualizar.ps1', '.\medir-cpu.ps1') | ForEach-Object {
             Invoke-ScriptAnalyzer -Path $_ -Severity Error,Warning -ExcludeRule PSAvoidUsingWriteHost
           }
           $r | Format-Table -AutoSize | Out-String | Write-Host
@@ -210,6 +233,18 @@ jobs:
         run: |
           Remove-Item .env -ErrorAction SilentlyContinue
           .\instalar.ps1 -SoloRevisar
+      - name: Medición del procesador (medir-cpu.ps1)
+        shell: powershell
+        run: |
+          .\medir-cpu.ps1 -Segundos 3 -Mostrar
+          .\medir-cpu.ps1 -Segundos 3
+          $m = Get-Content avisos-datos\cpu.json -Raw | ConvertFrom-Json
+          Get-Content avisos-datos\cpu.json
+          if ($m.cpu -lt 0 -or $m.cpu -gt 100 -or $m.cores -lt 1 -or -not $m.at) { exit 1 }
+          # El propio script gasta procesador: si no sale ningún programa, la lectura está rota.
+          if (@($m.programs).Count -lt 1) { exit 1 }
+          if ($m.programs -isnot [array] -or $m.containers -isnot [array]) { exit 1 }
+          if (@(Get-Content avisos-datos\cpu-historial.csv).Count -ne 2) { exit 1 }
       - name: Actualización automática (actualizar.ps1)
         shell: powershell
         run: |

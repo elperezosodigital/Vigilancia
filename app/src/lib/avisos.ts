@@ -104,6 +104,16 @@ export async function daySummary(session: Session): Promise<DaySummary> {
   return api<DaySummary>(session, '/avisos/resumen', { fresh: true });
 }
 
+// --- Botón Avisos: enciende o apaga la detección en el server, para todos los teléfonos ---
+
+export async function detectionOn(session: Session): Promise<boolean> {
+  return (await api<{ on: boolean }>(session, '/avisos/deteccion', { fresh: true })).on;
+}
+
+export async function setDetection(session: Session, on: boolean): Promise<boolean> {
+  return (await api<{ on: boolean }>(session, '/avisos/deteccion', { method: 'POST', body: { on }, timeoutMs: 30000 })).on;
+}
+
 // --- Silencio automático al llegar a casa (punto 17) ---
 // El teléfono avisa al server cuando entra o sale del círculo de la casa.
 

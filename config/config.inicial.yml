@@ -42,10 +42,15 @@ objects:
 # Valores para todas las cámaras (cada cámara puede cambiarlos).
 detect:
   enabled: true
+  # Tamaño fijo: si falta, Frigate se lo pregunta a cada cámara y con varias caídas tarda minutos en arrancar.
+  width: 640
+  height: 360
   fps: 5
 
+# Ninguna cámara graba sola: se graba con el botón Grabar de la app.
+# Para grabar siempre: enabled: true acá y el rol "record" en la entrada de la cámara.
 record:
-  enabled: true
+  enabled: false
   motion:
     days: 7              # guarda 7 días de todo lo que tuvo movimiento
   alerts:
@@ -69,48 +74,90 @@ snapshots:
 go2rtc:
   streams:
     # --- Wyze: pasan por Wyze Bridge. El nombre es el del panel del bridge (puerto 5080) ---
+    # <nombre>_sub es el canal chico (360p) para el panel y la detección. Las de otras casas
+    # se conectan solo mientras alguien las mira.
     adelante:
       - rtsp://wyze-bridge:8554/adelante
+    adelante_sub:
+      - rtsp://wyze-bridge:8554/adelante_sub
     atrs:
       - rtsp://wyze-bridge:8554/atrs
+    atrs_sub:
+      - rtsp://wyze-bridge:8554/atrs_sub
     atrs_derecha:
       - rtsp://wyze-bridge:8554/atrs_derecha
+    atrs_derecha_sub:
+      - rtsp://wyze-bridge:8554/atrs_derecha_sub
     atrs_izquierda:
       - rtsp://wyze-bridge:8554/atrs_izquierda
+    atrs_izquierda_sub:
+      - rtsp://wyze-bridge:8554/atrs_izquierda_sub
     bedroom:
       - rtsp://wyze-bridge:8554/bedroom
+    bedroom_sub:
+      - rtsp://wyze-bridge:8554/bedroom_sub
     comedor:
       - rtsp://wyze-bridge:8554/comedor
+    comedor_sub:
+      - rtsp://wyze-bridge:8554/comedor_sub
     entrada:
       - rtsp://wyze-bridge:8554/entrada
+    entrada_sub:
+      - rtsp://wyze-bridge:8554/entrada_sub
     entrada_atrs:
       - rtsp://wyze-bridge:8554/entrada_atrs
+    entrada_atrs_sub:
+      - rtsp://wyze-bridge:8554/entrada_atrs_sub
     entry:
       - rtsp://wyze-bridge:8554/entry
+    entry_sub:
+      - rtsp://wyze-bridge:8554/entry_sub
     frente_derecha:
       - rtsp://wyze-bridge:8554/frente_derecha
+    frente_derecha_sub:
+      - rtsp://wyze-bridge:8554/frente_derecha_sub
     frente_izquierda:
       - rtsp://wyze-bridge:8554/frente_izquierda
+    frente_izquierda_sub:
+      - rtsp://wyze-bridge:8554/frente_izquierda_sub
     front_door:
       - rtsp://wyze-bridge:8554/front_door
     garage:
       - rtsp://wyze-bridge:8554/garage
+    garage_sub:
+      - rtsp://wyze-bridge:8554/garage_sub
     garage_derecha:
       - rtsp://wyze-bridge:8554/garage_derecha
+    garage_derecha_sub:
+      - rtsp://wyze-bridge:8554/garage_derecha_sub
     garaje:
       - rtsp://wyze-bridge:8554/garaje
+    garaje_sub:
+      - rtsp://wyze-bridge:8554/garaje_sub
     garaje_izquierda:
       - rtsp://wyze-bridge:8554/garaje_izquierda
+    garaje_izquierda_sub:
+      - rtsp://wyze-bridge:8554/garaje_izquierda_sub
     kitchen:
       - rtsp://wyze-bridge:8554/kitchen
+    kitchen_sub:
+      - rtsp://wyze-bridge:8554/kitchen_sub
     land_cruiser:
       - rtsp://wyze-bridge:8554/land_cruiser
+    land_cruiser_sub:
+      - rtsp://wyze-bridge:8554/land_cruiser_sub
     living_room:
       - rtsp://wyze-bridge:8554/living_room
+    living_room_sub:
+      - rtsp://wyze-bridge:8554/living_room_sub
     sala:
       - rtsp://wyze-bridge:8554/sala
+    sala_sub:
+      - rtsp://wyze-bridge:8554/sala_sub
     timbre:
       - rtsp://wyze-bridge:8554/timbre
+    timbre_sub:
+      - rtsp://wyze-bridge:8554/timbre_sub
 
     # --- DVR Hikvision (cuando tengas los datos): un canal por cámara, 101 = alta, 102 = baja ---
     # local_entrada:
@@ -137,171 +184,278 @@ go2rtc:
 cameras:
   adelante:
     friendly_name: Adelante
+    enabled: false       # otra casa: solo en vivo, sin grabar ni detectar
     ffmpeg:
       inputs:
         - path: rtsp://127.0.0.1:8554/adelante
           input_args: preset-rtsp-restream
-          roles: [record, detect]
+          roles: [detect]
+    live:
+      streams:
+        Alta: adelante
+        Baja: adelante_sub
 
   atrs:
     friendly_name: Atrás
+    enabled: false       # otra casa: solo en vivo, sin grabar ni detectar
     ffmpeg:
       inputs:
         - path: rtsp://127.0.0.1:8554/atrs
           input_args: preset-rtsp-restream
-          roles: [record, detect]
+          roles: [detect]
+    live:
+      streams:
+        Alta: atrs
+        Baja: atrs_sub
 
   atrs_derecha:
     friendly_name: Atrás derecha
+    enabled: false       # otra casa: solo en vivo, sin grabar ni detectar
     ffmpeg:
       inputs:
         - path: rtsp://127.0.0.1:8554/atrs_derecha
           input_args: preset-rtsp-restream
-          roles: [record, detect]
+          roles: [detect]
+    live:
+      streams:
+        Alta: atrs_derecha
+        Baja: atrs_derecha_sub
 
   atrs_izquierda:
     friendly_name: Atrás izquierda
+    enabled: false       # otra casa: solo en vivo, sin grabar ni detectar
     ffmpeg:
       inputs:
         - path: rtsp://127.0.0.1:8554/atrs_izquierda
           input_args: preset-rtsp-restream
-          roles: [record, detect]
+          roles: [detect]
+    live:
+      streams:
+        Alta: atrs_izquierda
+        Baja: atrs_izquierda_sub
 
   bedroom:
     friendly_name: Bedroom
     ffmpeg:
       inputs:
-        - path: rtsp://127.0.0.1:8554/bedroom
+        - path: rtsp://127.0.0.1:8554/bedroom_sub
           input_args: preset-rtsp-restream
-          roles: [record, detect]
+          roles: [detect]
+    detect:
+      width: 640
+      height: 360
+    live:
+      streams:
+        Alta: bedroom
+        Baja: bedroom_sub
 
   comedor:
     friendly_name: Comedor
+    enabled: false       # otra casa: solo en vivo, sin grabar ni detectar
     ffmpeg:
       inputs:
         - path: rtsp://127.0.0.1:8554/comedor
           input_args: preset-rtsp-restream
-          roles: [record, detect]
+          roles: [detect]
+    live:
+      streams:
+        Alta: comedor
+        Baja: comedor_sub
 
   entrada:
     friendly_name: Entrada
+    enabled: false       # otra casa: solo en vivo, sin grabar ni detectar
     ffmpeg:
       inputs:
         - path: rtsp://127.0.0.1:8554/entrada
           input_args: preset-rtsp-restream
-          roles: [record, detect]
+          roles: [detect]
+    live:
+      streams:
+        Alta: entrada
+        Baja: entrada_sub
 
   entrada_atrs:
     friendly_name: Entrada atrás
+    enabled: false       # otra casa: solo en vivo, sin grabar ni detectar
     ffmpeg:
       inputs:
         - path: rtsp://127.0.0.1:8554/entrada_atrs
           input_args: preset-rtsp-restream
-          roles: [record, detect]
+          roles: [detect]
+    live:
+      streams:
+        Alta: entrada_atrs
+        Baja: entrada_atrs_sub
 
   entry:
     friendly_name: Entry
+    enabled: false       # otra casa: solo en vivo, sin grabar ni detectar
     ffmpeg:
       inputs:
         - path: rtsp://127.0.0.1:8554/entry
           input_args: preset-rtsp-restream
-          roles: [record, detect]
+          roles: [detect]
+    live:
+      streams:
+        Alta: entry
+        Baja: entry_sub
 
   frente_derecha:
     friendly_name: Frente derecha
+    enabled: false       # otra casa: solo en vivo, sin grabar ni detectar
     ffmpeg:
       inputs:
         - path: rtsp://127.0.0.1:8554/frente_derecha
           input_args: preset-rtsp-restream
-          roles: [record, detect]
+          roles: [detect]
+    live:
+      streams:
+        Alta: frente_derecha
+        Baja: frente_derecha_sub
 
   frente_izquierda:
     friendly_name: Frente izquierda
+    enabled: false       # otra casa: solo en vivo, sin grabar ni detectar
     ffmpeg:
       inputs:
         - path: rtsp://127.0.0.1:8554/frente_izquierda
           input_args: preset-rtsp-restream
-          roles: [record, detect]
+          roles: [detect]
+    live:
+      streams:
+        Alta: frente_izquierda
+        Baja: frente_izquierda_sub
 
   front_door:
     friendly_name: Front door
+    enabled: false       # otra casa: solo en vivo, sin grabar ni detectar
     ffmpeg:
       inputs:
         - path: rtsp://127.0.0.1:8554/front_door
           input_args: preset-rtsp-restream
-          roles: [record, detect]
+          roles: [detect]
 
   garage:
     friendly_name: Garage
+    enabled: false       # otra casa: solo en vivo, sin grabar ni detectar
     ffmpeg:
       inputs:
         - path: rtsp://127.0.0.1:8554/garage
           input_args: preset-rtsp-restream
-          roles: [record, detect]
+          roles: [detect]
+    live:
+      streams:
+        Alta: garage
+        Baja: garage_sub
 
   garage_derecha:
     friendly_name: Garage derecha
+    enabled: false       # otra casa: solo en vivo, sin grabar ni detectar
     ffmpeg:
       inputs:
         - path: rtsp://127.0.0.1:8554/garage_derecha
           input_args: preset-rtsp-restream
-          roles: [record, detect]
+          roles: [detect]
+    live:
+      streams:
+        Alta: garage_derecha
+        Baja: garage_derecha_sub
 
   garaje:
     friendly_name: Garaje
+    enabled: false       # otra casa: solo en vivo, sin grabar ni detectar
     ffmpeg:
       inputs:
         - path: rtsp://127.0.0.1:8554/garaje
           input_args: preset-rtsp-restream
-          roles: [record, detect]
+          roles: [detect]
+    live:
+      streams:
+        Alta: garaje
+        Baja: garaje_sub
 
   garaje_izquierda:
     friendly_name: Garaje izquierda
+    enabled: false       # otra casa: solo en vivo, sin grabar ni detectar
     ffmpeg:
       inputs:
         - path: rtsp://127.0.0.1:8554/garaje_izquierda
           input_args: preset-rtsp-restream
-          roles: [record, detect]
+          roles: [detect]
+    live:
+      streams:
+        Alta: garaje_izquierda
+        Baja: garaje_izquierda_sub
 
   kitchen:
     friendly_name: Kitchen
     ffmpeg:
       inputs:
-        - path: rtsp://127.0.0.1:8554/kitchen
+        - path: rtsp://127.0.0.1:8554/kitchen_sub
           input_args: preset-rtsp-restream
-          roles: [record, detect]
+          roles: [detect]
+    detect:
+      width: 640
+      height: 360
+    live:
+      streams:
+        Alta: kitchen
+        Baja: kitchen_sub
 
   land_cruiser:
     friendly_name: Land Cruiser
+    enabled: false       # otra casa: solo en vivo, sin grabar ni detectar
     ffmpeg:
       inputs:
         - path: rtsp://127.0.0.1:8554/land_cruiser
           input_args: preset-rtsp-restream
-          roles: [record, detect]
+          roles: [detect]
+    live:
+      streams:
+        Alta: land_cruiser
+        Baja: land_cruiser_sub
 
   living_room:
     friendly_name: Living room
     ffmpeg:
       inputs:
-        - path: rtsp://127.0.0.1:8554/living_room
+        - path: rtsp://127.0.0.1:8554/living_room_sub
           input_args: preset-rtsp-restream
-          roles: [record, detect]
+          roles: [detect]
+    detect:
+      width: 640
+      height: 360
+    live:
+      streams:
+        Alta: living_room
+        Baja: living_room_sub
 
   sala:
     friendly_name: Sala
+    enabled: false       # otra casa: solo en vivo, sin grabar ni detectar
     ffmpeg:
       inputs:
         - path: rtsp://127.0.0.1:8554/sala
           input_args: preset-rtsp-restream
-          roles: [record, detect]
+          roles: [detect]
+    live:
+      streams:
+        Alta: sala
+        Baja: sala_sub
 
   timbre:
     friendly_name: Timbre
+    enabled: false       # otra casa: solo en vivo, sin grabar ni detectar
     ffmpeg:
       inputs:
         - path: rtsp://127.0.0.1:8554/timbre
           input_args: preset-rtsp-restream
-          roles: [record, detect]
+          roles: [detect]
+    live:
+      streams:
+        Alta: timbre
+        Baja: timbre_sub
 
   # Ejemplo de cámara del DVR Hikvision, con calidad baja para detectar:
   # local_entrada:

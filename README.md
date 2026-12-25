@@ -6,7 +6,7 @@ Cuarto de vigilancia propio y gratis: todas las cámaras (Wyze, Eufy y el DVR Hi
  Locación con DVR     Locaciones con Wyze      Locación con Eufy
  (Hikvision)          (sin equipo extra)       (sin equipo extra)
       │                     │                        │
-  Tailscale            nube de Wyze              nube de Eufy
+  Tailscale            internet (P2P)            nube de Eufy
       └─────────────────────┼────────────────────────┘
                             ▼
                  Server Windows (Docker)
@@ -24,7 +24,7 @@ Qué hay en el repo:
 | --- | --- |
 | `docker-compose.yml` | Levanta Frigate 0.18, Wyze Bridge y Eufy Bridge |
 | `.env.example` | Plantilla de claves (se copia a `.env`, que nunca se sube) |
-| `config/config.inicial.yml` | Configuración inicial de Frigate (las 21 Wyze, grabación y detección). `instalar.ps1` la copia a `config/config.yml` la primera vez; ese archivo queda solo en el server |
+| `config/config.inicial.yml` | Configuración inicial de Frigate (las 21 Wyze solo en vivo; bedroom, living_room y kitchen además detectan). `instalar.ps1` la copia a `config/config.yml` la primera vez; ese archivo queda solo en el server |
 | `app/` | App propia (Expo / React Native) para iPhone, iPad y Android |
 | `instalar.ps1` | Instala o actualiza todo en el server Windows |
 | `.github/workflows/prueba.yml` | Prueba automática en GitHub en cada cambio |
@@ -67,7 +67,7 @@ Qué necesita cada tipo de cámara para llegar al server:
 
 | Cámara | ¿Hace falta un equipo en su sitio? |
 | --- | --- |
-| Wyze por Wyze Bridge | No, llegan por la nube de Wyze |
+| Wyze por Wyze Bridge | No: en la red del server van directo y en otra casa el puente busca conexión por internet, según el modelo y el router |
 | Eufy por Eufy Bridge | No, llegan por la nube de Eufy |
 | DVR Hikvision | Sí, salvo que esté en la misma red que el server |
 | Wyze con RTSP propio | Sí, salvo que esté en la misma red que el server |
@@ -184,12 +184,14 @@ docker compose restart frigate
 
 La app está en `app/`. Muestra:
 
-- **Mosaico** de todas las cámaras con pestañas por locación (los mismos grupos que ve Frigate). En iPad y teléfono acostado entran más columnas. Las cámaras solares no se refrescan solas para no gastarles batería.
+- **Mosaico** de todas las cámaras con pestañas por locación (los mismos grupos que ve Frigate). En iPad y teléfono acostado entran más columnas. Todas se ven **en vivo** y se conectan solo mientras están a la vista; con el botón *En vivo / Fotos* se cambia a fotos cada 3 segundos, que muestran solo las cámaras con detección.
 - **En vivo**: tocás una cámara y abre el video en tiempo real.
 - **Grabaciones**: alertas, detecciones y la línea de tiempo de Frigate.
 - **Revisar**: las alertas con foto, filtros, *Marcar todo como visto*, el resumen de hoy y **Buscar** por descripción ("camioneta blanca"; hay que encenderla una vez, usa más procesador).
+- **Botón Avisos** (🔔, solo admin), arriba del mosaico: enciende o apaga la detección de personas en bedroom, living_room y kitchen y los avisos de ese teléfono. Viene apagado; apagado no gasta procesador.
+- **Botón Grabar** (solo admin), dentro de cada cámara: ninguna cámara graba sola. El video queda en `grabaciones\` del server, se corta solo a los 30 minutos y se ve, comparte o borra en Grabaciones > *Videos del botón Grabar*.
 - **Grabaciones**: línea de tiempo por hora con marcas, compartir un minuto y **Ver otras cámaras en este mismo momento** (hasta 4, sincronizadas).
-- **Estado** de cámaras, disco y procesador.
+- **Estado** de cámaras, disco y procesador: el uso total del server, el de Docker, el de cada programa y las últimas 24 horas (lo mide `medir-cpu.ps1` cada minuto; en el server se ve con `.\medir-cpu.ps1 -Mostrar`).
 - **Más**: avisos, mosaicos guardados (★), rotación de pestañas, **pantalla fija** para una tablet en la pared (se sale manteniendo apretado el texto de arriba), Face ID, usuarios por locación.
 - **Vivo**: zoom con dos dedos, calidad alta o baja y ventana flotante en iPhone.
 - **Widget** de iPhone y iPad "Última alerta" (se agrega desde la pantalla de inicio). Se actualiza cuando abrís la app.

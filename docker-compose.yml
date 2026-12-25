@@ -25,7 +25,7 @@ services:
     # Puerto 5000 NO se publica: no pide clave.
 
   wyze-bridge:
-    image: idisposablegithub365/wyze-bridge:latest
+    image: idisposablegithub365/wyze-bridge:5.9.0   # versión fija: se cambia acá, después de probarla
     container_name: wyze-bridge
     restart: unless-stopped
     environment:
@@ -34,10 +34,21 @@ services:
       - WYZE_API_ID=${WYZE_API_ID}
       - WYZE_API_KEY=${WYZE_API_KEY}
       - WYZE_TOTP_KEY=${WYZE_TOTP_KEY:-}
+      - TZ=${TZ:-America/New_York}
+      # Agrega <cámara>_sub: el canal chico (360p) que manda la propia cámara, sin gastar
+      # procesador. Lo usan el panel en vivo y la detección de Frigate.
+      - SUBSTREAM=true
+      # Si una cámara de otra casa no contesta directo, pasar enseguida a la vía de Wyze (WebRTC).
+      - TUTK_FALLBACK_THRESHOLD=1
+      # Botón Grabar de la app: un archivo cada 10 minutos, se guardan hasta que se borren.
+      - RECORD_LENGTH=10m
+      - RECORD_KEEP=0
+      - ALERTS_INTERVAL=0       # no copiar los videos de las alertas de Wyze
     volumes:
       - ./wyze-bridge:/config
+      - ./grabaciones:/media/recordings
     ports:
-      - "5080:5080"             # panel del bridge: lista las cámaras y sus nombres
+      - "127.0.0.1:5080:5080"   # solo desde el server: no pide clave. Panel del bridge: lista las cámaras y sus nombres
     # Frigate lo lee por dentro de Docker en rtsp://wyze-bridge:8554/<nombre>,
     # así que no hace falta publicar el 8554 del bridge.
 
@@ -55,6 +66,7 @@ services:
     volumes:
       - ./avisos:/app:ro
       - ./avisos-datos:/data     # teléfonos registrados y sus ajustes
+      - ./grabaciones:/grabaciones   # videos del botón Grabar
     ports:
       - "127.0.0.1:5010:5010"    # solo desde el server; Tailscale lo publica en /avisos
     depends_on: [frigate]

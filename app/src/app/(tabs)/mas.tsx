@@ -32,7 +32,7 @@ export default function Mas() {
       {isAdmin ? (
         <>
           <Text style={styles.section}>Cámaras</Text>
-          <Row title="Nombres y grupos" note="Renombrar cámaras y armar locaciones" onPress={() => router.push('/editar')} />
+          <Row title="Locaciones y nombres" note="Ordenar las cámaras por casa y renombrarlas" onPress={() => router.push('/editar')} />
           <Row title="Usuarios" note="Accesos por locación, solo para mirar" onPress={() => router.push('/usuarios')} />
           <Row title="Frigate completo" note="La página de Frigate, para ajustes avanzados" onPress={() => router.push('/frigate')} />
         </>
