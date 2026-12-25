@@ -187,8 +187,8 @@ export default function Mosaic() {
           <Text style={styles.kioskExitText}>Pantalla fija · mantené apretado para salir</Text>
         </Pressable>
       ) : null}
-      <View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
+      {kiosk ? null : (
+        <View style={styles.tools}>
           <Pressable
             onPress={toggleLive}
             style={styles.tab}
@@ -196,7 +196,17 @@ export default function Mosaic() {
           >
             <Text style={styles.tabText}>{live ? '● En vivo' : 'Fotos'}</Text>
           </Pressable>
-          {setup?.isAdmin && !kiosk ? <AlertsButton session={session} /> : null}
+          {setup?.isAdmin ? <AlertsButton session={session} /> : null}
+          {setup?.isAdmin ? (
+            <Pressable onPress={() => router.push('/editar')} style={styles.tab}>
+              <Text style={styles.tabText}>Locaciones</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      )}
+      {/* Una pestaña por locación: al elegirla se conectan solo sus cámaras. */}
+      <View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
           {tabs.map((t) => (
             <Pressable
               key={t}
@@ -241,7 +251,7 @@ export default function Mosaic() {
           contentContainerStyle={{ padding: gap / 2 }}
           onViewableItemsChanged={onViewable}
           viewabilityConfig={{ itemVisiblePercentThreshold: 10 }}
-          ListEmptyComponent={<Text style={styles.empty}>No hay cámaras en este grupo.</Text>}
+          ListEmptyComponent={<Text style={styles.empty}>No hay cámaras en esta locación.</Text>}
           renderItem={({ item: tile }) =>
             tile.kind === 'external' ? (
               <Pressable style={{ width: tileWidth, margin: gap / 2 }} onPress={() => openExternalApp(tile.ext)}>
@@ -314,6 +324,7 @@ export default function Mosaic() {
 const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: colors.bg },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: colors.bg },
+  tools: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 8, paddingTop: 10 },
   tabs: { paddingHorizontal: 8, paddingVertical: 10, gap: 8 },
   tab: {
     paddingHorizontal: 14,

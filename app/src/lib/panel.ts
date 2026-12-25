@@ -129,7 +129,7 @@ export function panelHtml(opts: PanelOptions): string {
   cfg.externals.forEach(function(x){
     cell(x.label, 'Abrir app Eufy ↗', 'ext').el.onclick = function(){ post({ type: 'external', id: x.id }); };
   });
-  if (!cams.length && !cfg.externals.length) grid.textContent = 'No hay cámaras en este grupo.';
+  if (!cams.length && !cfg.externals.length) grid.textContent = 'No hay cámaras en esta locación.';
   var io = new IntersectionObserver(function(entries){
     entries.forEach(function(e){ cams.forEach(function(c){ if (c.el === e.target) c.show(e.isIntersecting); }); });
   }, { rootMargin: '40px' });

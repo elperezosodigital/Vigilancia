@@ -80,6 +80,11 @@ export default function Editar() {
     [cameras, labelOf],
   );
 
+  const loose = useMemo(() => {
+    const placed = new Set(groups.flatMap((g) => g.cameras));
+    return sortedCameras.filter((c) => !placed.has(c.name));
+  }, [groups, sortedCameras]);
+
   const changeGroups = (fn: (gs: EditGroup[]) => EditGroup[]) => {
     setGroups(fn);
     setDirty(true);
@@ -105,7 +110,7 @@ export default function Editar() {
     });
 
   const remove = (g: EditGroup) =>
-    Alert.alert('Borrar grupo', `¿Borrar "${g.name}"? Las cámaras no se borran, solo el grupo.`, [
+    Alert.alert('Borrar locación', `¿Borrar "${g.name}"? Las cámaras no se borran, solo la locación.`, [
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Borrar', style: 'destructive', onPress: () => changeGroups((gs) => gs.filter((x) => x.key !== g.key)) },
     ]);
@@ -128,12 +133,12 @@ export default function Editar() {
       );
       if (problem) {
         setOpen(g.key);
-        Alert.alert('Revisá el grupo', problem);
+        Alert.alert('Revisá la locación', problem);
         return;
       }
       if (g.cameras.length === 0) {
         setOpen(g.key);
-        Alert.alert('Revisá el grupo', `"${g.name.trim()}" no tiene cámaras. Elegí al menos una o borralo.`);
+        Alert.alert('Revisá la locación', `"${g.name.trim()}" no tiene cámaras. Elegí al menos una o borrala.`);
         return;
       }
     }
@@ -167,7 +172,7 @@ export default function Editar() {
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Stack.Screen
         options={{
-          title: 'Editar',
+          title: 'Locaciones y nombres',
           headerRight: () =>
             saving ? (
               <ActivityIndicator color={colors.accent} />
@@ -191,8 +196,8 @@ export default function Editar() {
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Text style={styles.section}>Grupos (locaciones)</Text>
-          <Text style={styles.help}>Cada grupo es una pestaña arriba del mosaico. Una cámara puede estar en varios.</Text>
+          <Text style={styles.section}>Locaciones</Text>
+          <Text style={styles.help}>Cada locación es una pestaña arriba de las cámaras: al tocarla ves solo las suyas.</Text>
 
           {groups.map((g, i) => {
             const isOpen = open === g.key;
@@ -203,7 +208,7 @@ export default function Editar() {
                     style={[styles.input, styles.flex]}
                     value={g.name}
                     onChangeText={(t) => changeGroups((gs) => gs.map((x) => (x.key === g.key ? { ...x, name: t } : x)))}
-                    placeholder="Nombre del grupo"
+                    placeholder="Nombre, por ejemplo Casa"
                     placeholderTextColor={colors.muted}
                   />
                   <SmallButton label="↑" onPress={() => move(g.key, -1)} disabled={i === 0} />
@@ -216,7 +221,7 @@ export default function Editar() {
                       {isOpen ? 'Listo' : 'Elegir cámaras'}
                     </Text>
                   </Pressable>
-                  <SmallButton label="Borrar grupo" onPress={() => remove(g)} danger />
+                  <SmallButton label="Borrar" onPress={() => remove(g)} danger />
                 </View>
                 {!isOpen && g.cameras.length > 0 && (
                   <Text style={styles.muted} numberOfLines={2}>
@@ -226,10 +231,12 @@ export default function Editar() {
                 {isOpen &&
                   sortedCameras.map((c) => {
                     const on = g.cameras.includes(c.name);
+                    const other = groups.find((o) => o.key !== g.key && o.cameras.includes(c.name));
                     return (
                       <Pressable key={c.name} style={styles.check} onPress={() => toggleCamera(g.key, c.name)}>
                         <View style={[styles.box, on && styles.boxOn]}>{on && <Text style={styles.tick}>✓</Text>}</View>
                         <Text style={styles.checkText}>{labelOf(c.name)}</Text>
+                        {other ? <Text style={styles.muted}>ya está en {other.name}</Text> : null}
                       </Pressable>
                     );
                   })}
@@ -238,8 +245,12 @@ export default function Editar() {
           })}
 
           <Pressable style={styles.button} onPress={addGroup}>
-            <Text style={styles.buttonText}>+ Nuevo grupo</Text>
+            <Text style={styles.buttonText}>+ Nueva locación</Text>
           </Pressable>
+
+          {groups.length > 0 && loose.length > 0 ? (
+            <Text style={styles.muted}>Sin locación: {loose.map((c) => labelOf(c.name)).join(', ')}</Text>
+          ) : null}
 
           <Text style={[styles.section, styles.spaced]}>Nombres de las cámaras</Text>
           <Text style={styles.help}>Dejalo vacío para usar el nombre de la cámara en Wyze.</Text>
