@@ -25,7 +25,7 @@ services:
     # Puerto 5000 NO se publica: no pide clave.
 
   wyze-bridge:
-    image: idisposablegithub365/wyze-bridge:latest
+    image: idisposablegithub365/wyze-bridge:5.9.0   # versión fija: se cambia acá, después de probarla
     container_name: wyze-bridge
     restart: unless-stopped
     environment:

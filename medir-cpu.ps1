@@ -7,6 +7,7 @@
   Lo corre Windows cada minuto (tarea "Vigilancia - medir CPU", la crea instalar.ps1).
   Compara dos lecturas separadas por unos segundos, así no depende de un pico.
   Todo se guarda como porcentaje del server completo (100 = todos los núcleos ocupados).
+  El Administrador de tareas puede mostrar un total más alto: suma la velocidad turbo.
   Deja la última medida en avisos-datos\cpu.json y la historia de 24 horas en
   avisos-datos\cpu-historial.csv (hora,total,docker). La app lo muestra en Estado.
 
@@ -31,9 +32,10 @@ if (-not (Test-Path $datos)) { New-Item -ItemType Directory -Path $datos | Out-N
 function Get-Lectura {
     $total = Get-CimInstance Win32_PerfRawData_PerfOS_Processor -Filter "Name='_Total'"
     $programas = @{}
-    foreach ($p in Get-Process) {
-        # Id 0 es el tiempo libre. Sin permiso para verlo, CPU viene vacío.
-        if ($p.Id -ne 0 -and $null -ne $p.CPU) { $programas["$($p.Id)|$($p.ProcessName)"] = [double]$p.CPU }
+    # Se usan los contadores de Windows y no Get-Process, que no puede leer vmmemWSL (Docker).
+    foreach ($p in Get-CimInstance Win32_PerfRawData_PerfProc_Process) {
+        # Id 0 es el tiempo libre y el total. Si hay varios iguales, Windows les agrega #1, #2...
+        if ($p.IDProcess -ne 0) { $programas["$($p.IDProcess)|$($p.Name -replace '#\d+$', '')"] = [double]$p.PercentProcessorTime / 1e7 }
     }
     [pscustomobject]@{
         Libre     = [double]$total.PercentProcessorTime

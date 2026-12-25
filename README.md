@@ -6,7 +6,7 @@ Cuarto de vigilancia propio y gratis: todas las cámaras (Wyze, Eufy y el DVR Hi
  Locación con DVR     Locaciones con Wyze      Locación con Eufy
  (Hikvision)          (sin equipo extra)       (sin equipo extra)
       │                     │                        │
-  Tailscale            nube de Wyze              nube de Eufy
+  Tailscale            internet (P2P)            nube de Eufy
       └─────────────────────┼────────────────────────┘
                             ▼
                  Server Windows (Docker)
@@ -67,7 +67,7 @@ Qué necesita cada tipo de cámara para llegar al server:
 
 | Cámara | ¿Hace falta un equipo en su sitio? |
 | --- | --- |
-| Wyze por Wyze Bridge | No, llegan por la nube de Wyze |
+| Wyze por Wyze Bridge | No: en la red del server van directo y en otra casa el puente busca conexión por internet, según el modelo y el router |
 | Eufy por Eufy Bridge | No, llegan por la nube de Eufy |
 | DVR Hikvision | Sí, salvo que esté en la misma red que el server |
 | Wyze con RTSP propio | Sí, salvo que esté en la misma red que el server |

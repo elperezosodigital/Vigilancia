@@ -225,6 +225,8 @@ jobs:
           $m = Get-Content avisos-datos\cpu.json -Raw | ConvertFrom-Json
           Get-Content avisos-datos\cpu.json
           if ($m.cpu -lt 0 -or $m.cpu -gt 100 -or $m.cores -lt 1 -or -not $m.at) { exit 1 }
+          # El propio script gasta procesador: si no sale ningún programa, la lectura está rota.
+          if (@($m.programs).Count -lt 1) { exit 1 }
           if ($m.programs -isnot [array] -or $m.containers -isnot [array]) { exit 1 }
           if (@(Get-Content avisos-datos\cpu-historial.csv).Count -ne 2) { exit 1 }
       - name: Actualización automática (actualizar.ps1)
