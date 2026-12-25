@@ -42,6 +42,9 @@ objects:
 # Valores para todas las cámaras (cada cámara puede cambiarlos).
 detect:
   enabled: true
+  # Tamaño fijo: si falta, Frigate se lo pregunta a cada cámara y con varias caídas tarda minutos en arrancar.
+  width: 640
+  height: 360
   fps: 5
 
 # Ninguna cámara graba sola: se graba con el botón Grabar de la app.
