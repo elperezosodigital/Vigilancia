@@ -32,6 +32,7 @@ export function LivePanel({ session, cameras, externals, columns }: Props) {
           label: c.label,
           open: c.name,
           stream: c.streams.find((s) => s.label === 'Baja')?.stream ?? c.liveStream,
+          backup: c.liveStream,
         })),
         externals: externals.map((e) => ({ id: e.id, label: e.label })),
       }),

@@ -204,10 +204,28 @@ Write-Host 'Frigate:            https://localhost:8971'
 Write-Host 'Panel Wyze Bridge:  http://localhost:5080'
 if ($conEufy) { Write-Host 'Panel Eufy (series): http://localhost:1984' }
 Write-Host ''
-Write-Host 'Para entrar desde la app, corré una vez:  tailscale serve --bg https+insecure://localhost:8971'
 if (Get-Command tailscale -ErrorAction SilentlyContinue) {
     # Los avisos al teléfono se publican en la misma dirección, en /avisos.
     & tailscale serve --bg --set-path /avisos http://127.0.0.1:5010 2>$null | Out-Null
     if ($LASTEXITCODE -eq 0) { Write-Host 'Avisos al teléfono publicados en /avisos de tu dirección de Tailscale.' }
     else { Write-Host 'No pude publicar los avisos. Corré:  tailscale serve --bg --set-path /avisos http://127.0.0.1:5010' -ForegroundColor Yellow }
+
+    # Vigilancia completa en el puerto 8443: la dirección sola puede ser de otro programa
+    # del server, y esa no se toca. La app busca este puerto por su cuenta.
+    $ocupado = $null
+    try {
+        $serve = (& tailscale serve status --json 2>$null) -join "`n" | ConvertFrom-Json
+        foreach ($sitio in $serve.Web.PSObject.Properties) {
+            if ($sitio.Name -like '*:8443') { $ocupado = $sitio.Value.Handlers.'/'.Proxy }
+        }
+    } catch { }
+    if ($ocupado -and $ocupado -notlike '*:8971') {
+        Write-Host "El puerto 8443 de Tailscale ya lo usa otro programa ($ocupado): no lo toqué." -ForegroundColor Yellow
+    } else {
+        & tailscale serve --bg --https=8443 https+insecure://localhost:8971 2>$null | Out-Null
+        $bien = $LASTEXITCODE -eq 0
+        & tailscale serve --bg --https=8443 --set-path /avisos http://127.0.0.1:5010 2>$null | Out-Null
+        if ($bien -and $LASTEXITCODE -eq 0) { Write-Host 'Dirección para la app: la de este server en Tailscale (https://<server>.<tu-red>.ts.net).' }
+        else { Write-Host 'No pude publicar Vigilancia. Corré:  tailscale serve --bg --https=8443 https+insecure://localhost:8971' -ForegroundColor Yellow }
+    }
 }

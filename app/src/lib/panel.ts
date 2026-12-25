@@ -3,7 +3,7 @@
 // salir de la pantalla no queda ninguna conexión, así el server no trabaja de más
 // y las cámaras de otras casas no gastan internet.
 
-export type PanelCamera = { label: string; stream: string; open: string };
+export type PanelCamera = { label: string; stream: string; backup?: string; open: string };
 
 type PanelOptions = {
   token: string | null;
@@ -90,7 +90,9 @@ export function panelHtml(opts: PanelOptions): string {
       var my = ++run; busy = true; dialing++; lastTime = 0; still = 0;
       slotT = setTimeout(settle, SLOT_MS);
       dialT = setTimeout(function(){ if (my === run) fail(); }, DIAL_MS);
-      ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/live/webrtc/api/ws?src=' + encodeURIComponent(c.stream));
+      // Si el canal chico no contesta, un intento de por medio prueba con el grande.
+      var stream = fails % 2 && c.backup ? c.backup : c.stream;
+      ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/live/webrtc/api/ws?src=' + encodeURIComponent(stream));
       pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
       var sock = ws, peer = pc;
       peer.addTransceiver('video', { direction: 'recvonly' });

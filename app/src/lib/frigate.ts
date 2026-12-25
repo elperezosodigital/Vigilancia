@@ -46,6 +46,25 @@ export function normalizeServer(raw: string): string {
   return s;
 }
 
+// El server publica Vigilancia en el puerto 8443 de su dirección de Tailscale, porque la
+// dirección sola la puede estar usando otro programa. Así alcanza con escribir (o tener
+// guardada) la dirección sin puerto. Se reconoce porque contesta nuestro programa de avisos.
+export async function findServer(server: string): Promise<string> {
+  if (!/^https:\/\/[^/:]+$/i.test(server)) return server;
+  const candidate = `${server}:8443`;
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 5000);
+  try {
+    const res = await fetch(`${candidate}/avisos/salud`, { signal: stop.signal });
+    const body = (await res.json()) as { ok?: unknown };
+    return typeof body.ok === 'boolean' ? candidate : server;
+  } catch {
+    return server;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function tokenFromSetCookie(header: string | null): string | null {
   if (!header) return null;
   const match = header.match(/frigate_token=([^;,\s]+)/);

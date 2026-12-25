@@ -119,13 +119,7 @@ powershell -ExecutionPolicy Bypass -File .\instalar.ps1
 
 El mismo script sirve para actualizar después de cambiar la configuración. Entrá a https://localhost:8971, cambiala, y en **Settings > Users** creá usuarios con rol *viewer* para quien solo mire.
 
-Dejá la interfaz con dirección y certificado válidos dentro de Tailscale:
-
-```powershell
-tailscale serve --bg https+insecure://localhost:8971
-```
-
-La dirección queda como `https://<nombre-del-server>.<tu-red>.ts.net`. Esa es la que se pone en la app.
+El script también publica Vigilancia dentro de Tailscale, con certificado válido, en `https://<nombre-del-server>.<tu-red>.ts.net:8443`. Usa el puerto 8443 para no pisar otro programa que ya tenga la dirección sola. En la app alcanza con poner la dirección sin el puerto: lo busca ella. En un navegador sí hay que ponerlo.
 
 Si Windows pregunta por el firewall de Docker, permitilo en redes privadas (el video en vivo usa el puerto 8555).
 

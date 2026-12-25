@@ -52,7 +52,7 @@ export function RecordButton({ session, camera }: { session: Session; camera: st
   const time = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   return (
     <Pressable onPress={toggle} disabled={busy} hitSlop={8} style={[styles.btn, since !== null && styles.on, busy && styles.busy]}>
-      <Text style={[styles.text, since !== null && styles.textOn]}>{since === null ? '● Grabar' : `■ Cortar ${time}`}</Text>
+      <Text style={[styles.text, since !== null && styles.textOn]}>{since !== null ? `■ Cortar ${time}` : busy ? 'Empezando…' : '● Grabar'}</Text>
     </Pressable>
   );
 }

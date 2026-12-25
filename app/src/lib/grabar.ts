@@ -13,7 +13,7 @@ export function setRecording(session: Session, camera: string, on: boolean) {
   return api<{ recording: boolean; since: number | null }>(session, '/avisos/grabar', {
     method: 'POST',
     body: { camera, on },
-    timeoutMs: 20000,
+    timeoutMs: 70000, // el server espera hasta ver que la cámara está grabando de verdad
   });
 }
 
