@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
+import { RecordButton } from '../../components/RecordButton';
 import { type Camera } from '../../lib/frigate';
 import { playerHtml } from '../../lib/player';
 import { getPref, setPref } from '../../lib/prefs';
@@ -87,6 +88,7 @@ export default function LiveCamera() {
             ))
           : null}
         <View style={styles.flex} />
+        {camera && setup?.isAdmin ? <RecordButton session={session} camera={camera.name} /> : null}
         {camera && !camera.liveOnly ? (
           <Pressable
             onPress={() => router.push({ pathname: '/grabacion/[name]', params: { name: camera.name } })}

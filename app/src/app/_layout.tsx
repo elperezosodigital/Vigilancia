@@ -73,6 +73,7 @@ export default function RootLayout() {
                   <Stack.Screen name="camara/[name]" options={{ title: '' }} />
                   <Stack.Screen name="evento/[id]" options={{ title: 'Evento' }} />
                   <Stack.Screen name="grabacion/[name]" options={{ title: 'Grabación' }} />
+                  <Stack.Screen name="grabados" options={{ title: 'Videos grabados' }} />
                   <Stack.Screen name="editar" options={{ title: 'Editar' }} />
                   <Stack.Screen name="usuarios" options={{ title: 'Usuarios' }} />
                   <Stack.Screen name="frigate" options={{ title: 'Frigate' }} />

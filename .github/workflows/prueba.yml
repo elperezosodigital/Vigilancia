@@ -66,7 +66,7 @@ jobs:
           sed -i 's/^FRIGATE_\(.*\)=$/FRIGATE_\1=prueba/' .env
           cp config/config.inicial.yml config/config.yml
           echo "AVISOS_PRUEBA=1" >> .env   # el programa de avisos no manda nada afuera en la prueba
-          mkdir -p media wyze-bridge eufy-bridge avisos-datos
+          mkdir -p media wyze-bridge eufy-bridge avisos-datos grabaciones
           docker compose --profile eufy pull --quiet
           docker compose --profile eufy up -d
       - name: Frigate responde
@@ -167,6 +167,14 @@ jobs:
           printf '%s,40,30\n%s,60,30\n' $((now-3600)) $now | sudo tee avisos-datos/cpu-historial.csv >/dev/null
           curl -sf "${A[@]}" $av/cpu | python3 -c "import json,sys; r=json.load(sys.stdin); assert r['cpu']==42.5 and not r['stale'] and len(r['history'])==48 and r['history'][-1]['max']==60, r; print('cpu OK')"
           code=$(curl -s -o /dev/null -w '%{http_code}' $av/cpu); echo "cpu sin sesión: $code"; test "$code" = "401"
+          # Botón Grabar: sin cuenta de Wyze no hay cámara, así que grabar tiene que avisar el error
+          sudo mkdir -p grabaciones/sala/2026/01/02; printf 'video de prueba' | sudo tee grabaciones/sala/2026/01/02/03-04-05.mp4 >/dev/null
+          code=$(curl -s "${A[@]}" -o /dev/null -w '%{http_code}' -X POST -d '{"camera":"sala","on":true}' $av/grabar); echo "grabar sin cámara: $code"; test "$code" = "502"
+          curl -sf "${A[@]}" $av/grabar | python3 -c "import json,sys; r=json.load(sys.stdin); assert r['active']==[] and r['clips'][0]['camera']=='sala', r; print('lista de videos OK')"
+          id='sala%2F2026%2F01%2F02%2F03-04-05.mp4'
+          test "$(curl -sf "${A[@]}" -H 'Range: bytes=0-4' "$av/grabar/video?id=$id")" = "video" && echo 'ver video OK'
+          code=$(curl -s "${A[@]}" -o /dev/null -w '%{http_code}' "$av/grabar/video?id=..%2F..%2Fdata%2Favisos.json"); echo "ruta ajena: $code"; test "$code" = "400"
+          curl -sf "${A[@]}" -X DELETE "$av/grabar/video?id=$id" >/dev/null && test ! -e grabaciones/sala/2026/01/02/03-04-05.mp4 && echo 'borrar video OK'
           # Búsqueda por descripción: apagada de fábrica, la app ofrece encenderla
           curl -sk -b jar "$base/api/events/search?query=auto%20blanco" | tee search.json; echo
           grep -q 'not enabled' search.json && echo 'búsqueda: responde "apagada" como espera la app'

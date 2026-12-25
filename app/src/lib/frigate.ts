@@ -14,7 +14,7 @@ export type Camera = {
   label: string;
   liveStream: string; // nombre del stream de go2rtc para el video en vivo
   streams: { label: string; stream: string }[]; // calidades disponibles (ej. Alta y Baja)
-  liveOnly: boolean; // cámara apagada en Frigate (ej. solar): solo video en vivo al tocarla
+  liveOnly: boolean; // cámara apagada en Frigate (de otra casa o solar): solo video en vivo, sin grabar
   customName: string; // nombre puesto por Hernán (friendly_name); vacío si no tiene
 };
 

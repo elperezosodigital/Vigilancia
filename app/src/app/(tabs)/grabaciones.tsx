@@ -23,6 +23,12 @@ export default function Grabaciones() {
       <OfflineBanner />
       <SectionList
         sections={sections}
+        ListHeaderComponent={
+          <Pressable style={styles.row} onPress={() => router.push('/grabados')}>
+            <Text style={styles.name}>Videos del botón Grabar</Text>
+            <Text style={styles.arrow}>›</Text>
+          </Pressable>
+        }
         keyExtractor={(c, i) => `${c.name}-${i}`}
         renderSectionHeader={({ section }) => <Text style={styles.section}>{section.title}</Text>}
         renderItem={({ item }) => (
@@ -34,7 +40,7 @@ export default function Grabaciones() {
             <Text style={styles.arrow}>›</Text>
           </Pressable>
         )}
-        ListEmptyComponent={<Text style={styles.empty}>Todavía no hay cámaras.</Text>}
+        ListEmptyComponent={<Text style={styles.empty}>Ninguna cámara graba sola.</Text>}
       />
     </View>
   );

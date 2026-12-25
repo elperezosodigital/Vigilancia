@@ -4,7 +4,7 @@
 
 export function playerHtml(stream: string, token: string | null, sleepy = false): string {
   const cfg = JSON.stringify({ stream, token });
-  const firstMsg = sleepy ? 'Despertando la cámara (puede tardar hasta 20 s)…' : 'Conectando…';
+  const firstMsg = sleepy ? 'Conectando con la cámara (puede tardar hasta 20 s)…' : 'Conectando…';
   return `<!DOCTYPE html>
 <html><head>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">

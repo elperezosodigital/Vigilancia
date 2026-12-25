@@ -53,7 +53,7 @@ export default function Estado() {
     }, [load]),
   );
 
-  const allowed = new Set(setup?.cameras.map((c) => c.name) ?? []);
+  const allowed = new Set(setup?.cameras.filter((c) => !c.liveOnly).map((c) => c.name) ?? []);
   const labelOf = (n: string) => setup?.cameras.find((c) => c.name === n)?.label ?? n;
   const cams = Object.entries(stats?.cameras ?? {})
     .filter(([n]) => allowed.has(n))
@@ -78,7 +78,7 @@ export default function Estado() {
       >
         <View style={styles.cards}>
           <Card
-            title="Cámaras"
+            title="Cámaras que detectan"
             value={stats ? `${cams.length - downCount} de ${cams.length}` : '—'}
             note={downCount ? `${downCount} sin señal` : 'Todas andando'}
             bad={downCount > 0}

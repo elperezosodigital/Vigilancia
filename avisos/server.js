@@ -331,6 +331,94 @@ function cpuReport(nowSec = Date.now() / 1000) {
   return { ...last, stale: nowSec - last.at > 300, history };
 }
 
+// ---------- grabar a mano ----------
+// El botón Grabar de la app. Graba el puente de Wyze (copia el video, casi sin gastar
+// procesador) en la carpeta grabaciones/ del server. Se corta solo a los 30 minutos
+// por si queda olvidado.
+const BRIDGE_API = process.env.BRIDGE_API || 'http://wyze-bridge:5080/api';
+const REC_DIR = process.env.GRABACIONES_DIR || '/grabaciones';
+const REC_MAX_SEC = 30 * 60;
+const REC_MIN_FREE = 10e9;
+const CAMERA = /^[a-z0-9_-]+$/;
+const CLIP = /^([a-z0-9_-]+)\/\d{4}\/\d\d\/\d\d\/\d\d-\d\d-\d\d\.mp4$/;
+db.rec ||= {};
+
+async function bridgeRecord(camera, action) {
+  const r = await fetch(`${BRIDGE_API}/cameras/${camera}/record`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action }),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!r.ok) throw new Error(`El puente de Wyze respondió ${r.status}`);
+}
+async function stopRecording(camera) {
+  await bridgeRecord(camera, 'stop');
+  delete db.rec[camera];
+  save();
+}
+async function stopForgotten() {
+  for (const [camera, r] of Object.entries(db.rec)) {
+    if (Date.now() / 1000 - r.since < REC_MAX_SEC) continue;
+    await stopRecording(camera).catch((e) => console.log('no se pudo cortar la grabación de', camera, e.message));
+  }
+}
+
+function listClips(allowed) {
+  let files = [];
+  try {
+    files = fs.readdirSync(REC_DIR, { recursive: true }).map((f) => String(f).replace(/\\/g, '/'));
+  } catch {
+    return [];
+  }
+  const clips = [];
+  for (const id of files) {
+    const m = id.match(CLIP);
+    if (!m || (allowed && !allowed.includes(m[1]))) continue;
+    try {
+      const st = fs.statSync(`${REC_DIR}/${id}`);
+      clips.push({ id, camera: m[1], end: Math.floor(st.mtimeMs / 1000), size: st.size });
+    } catch {}
+  }
+  clips.sort((a, b) => b.end - a.end);
+  // El último de una cámara que está grabando todavía no se puede abrir.
+  const open = new Set();
+  for (const c of clips) {
+    if (db.rec[c.camera] && !open.has(c.camera)) {
+      open.add(c.camera);
+      c.recording = true;
+    }
+  }
+  return clips.slice(0, 500);
+}
+
+function sendClip(req, res, file) {
+  let size;
+  try {
+    size = fs.statSync(file).size;
+  } catch {
+    return send(res, 404, { error: 'Ese video ya no está' });
+  }
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  let start = 0;
+  let end = size - 1;
+  if (m && (m[1] || m[2])) {
+    start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+    if (m[1] && m[2]) end = Math.min(end, Number(m[2]));
+    if (start > end) return res.writeHead(416, { 'Content-Range': `bytes */${size}` }).end();
+  } else if (!size) return send(res, 404, { error: 'El video está vacío' });
+  res.writeHead(m ? 206 : 200, {
+    'Content-Type': 'video/mp4',
+    'Accept-Ranges': 'bytes',
+    'Content-Length': end - start + 1,
+    ...(m ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}),
+  });
+  const s = fs.createReadStream(file, { start, end });
+  s.on('error', () => res.destroy());
+  res.on('close', () => s.destroy());
+  s.pipe(res);
+}
+
 // ---------- rutas ----------
 const routes = async (req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -364,6 +452,41 @@ const routes = async (req, res) => {
   const token = body.token || url.searchParams.get('token') || '';
   const isAdmin = prof.role === 'admin';
   const allowed = isAdmin ? null : prof.allowed;
+
+  if (path === '/grabar' && req.method === 'GET') {
+    const active = Object.entries(db.rec)
+      .filter(([c]) => !allowed || allowed.includes(c))
+      .map(([camera, r]) => ({ camera, since: r.since }));
+    return send(res, 200, { active, maxSeconds: REC_MAX_SEC, clips: listClips(allowed) });
+  }
+  if (path === '/grabar' && req.method === 'POST') {
+    if (!isAdmin) return send(res, 403, { error: 'Solo el admin puede grabar' });
+    const camera = String(body.camera || '');
+    if (!CAMERA.test(camera)) return send(res, 400, { error: 'Falta la cámara' });
+    try {
+      if (body.on) {
+        const disk = fs.statfsSync(REC_DIR);
+        if (disk.bavail * disk.bsize < REC_MIN_FREE) return send(res, 507, { error: 'Queda poco lugar en el disco del server' });
+        await bridgeRecord(camera, 'start');
+        db.rec[camera] = { since: Math.floor(Date.now() / 1000), by: prof.username };
+        save();
+      } else await stopRecording(camera);
+    } catch (e) {
+      return send(res, 502, { error: `No se pudo ${body.on ? 'empezar' : 'cortar'} la grabación: ${e.message}` });
+    }
+    return send(res, 200, { recording: !!body.on, since: db.rec[camera]?.since ?? null });
+  }
+  if (path === '/grabar/video' && (req.method === 'GET' || req.method === 'DELETE')) {
+    const id = url.searchParams.get('id') || '';
+    const clip = id.match(CLIP);
+    if (!clip) return send(res, 400, { error: 'Video no válido' });
+    if (allowed && !allowed.includes(clip[1])) return send(res, 403, { error: 'cámara' });
+    if (req.method === 'GET') return sendClip(req, res, `${REC_DIR}/${id}`);
+    if (!isAdmin) return send(res, 403, { error: 'Solo el admin puede borrar' });
+    if (listClips(null).some((c) => c.id === id && c.recording)) return send(res, 409, { error: 'Todavía se está grabando' });
+    fs.rmSync(`${REC_DIR}/${id}`, { force: true });
+    return send(res, 200, { ok: true });
+  }
 
   // Los nombres de los programas del server solo los ve el admin.
   if (path === '/cpu' && req.method === 'GET') {
@@ -448,4 +571,6 @@ loadNames();
 setInterval(loadNames, 300000);
 setInterval(poll, POLL_MS);
 setInterval(maybeDailySummary, 60000);
+setInterval(stopForgotten, 30000);
+stopForgotten();
 poll();

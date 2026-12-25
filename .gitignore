@@ -20,3 +20,5 @@ config/config.yml
 avisos-datos/
 app/google-services.json
 logs/
+grabaciones/
+docker-compose.override.yml

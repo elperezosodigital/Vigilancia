@@ -125,7 +125,7 @@ if (-not (Test-Path $configYml)) {
     Copy-Item (Join-Path 'config' 'config.inicial.yml') $configYml
     Write-Host 'Creé config\config.yml con las cámaras Wyze. Los nombres y grupos se cambian desde la app.'
 }
-foreach ($carpeta in @('media', 'wyze-bridge', 'eufy-bridge', 'avisos-datos')) {
+foreach ($carpeta in @('media', 'wyze-bridge', 'eufy-bridge', 'avisos-datos', 'grabaciones')) {
     if (-not (Test-Path $carpeta)) { New-Item -ItemType Directory -Path $carpeta | Out-Null }
 }
 
