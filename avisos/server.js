@@ -6,6 +6,7 @@
 const http = require('node:http');
 const https = require('node:https');
 const fs = require('node:fs');
+const net = require('node:net');
 const crypto = require('node:crypto');
 
 const PORT = Number(process.env.PORT || 5010);
@@ -378,6 +379,31 @@ async function bridgeRecord(camera, action) {
   });
   if (!r.ok) throw new Error(`El puente de Wyze respondió ${r.status}`);
 }
+// El puente contesta "listo" aunque la cámara no dé video, y no guarda nada. Se da por
+// empezada recién cuando aparece un archivo nuevo con algo adentro.
+const REC_START_MS = Number(process.env.GRABAR_ESPERA_MS || 45000);
+async function startRecording(camera, by) {
+  const mine = () => listClips([camera]).filter((c) => c.size > 0);
+  const before = new Set(mine().map((c) => c.id));
+  const now = () => Math.floor(Date.now() / 1000);
+  // Se anota antes de empezar: si este programa se reinicia en el medio, igual se corta sola.
+  db.rec[camera] = { since: now(), by, pending: true };
+  save();
+  try {
+    await bridgeRecord(camera, 'start');
+    const limit = Date.now() + REC_START_MS;
+    while (!mine().some((c) => !before.has(c.id))) {
+      if (Date.now() > limit) throw new Error('la cámara no está dando video');
+      await new Promise((ok) => setTimeout(ok, 1000));
+    }
+    db.rec[camera] = { since: now(), by };
+    save();
+  } catch (e) {
+    // Si tampoco se puede cortar, queda anotada y la corta stopForgotten.
+    await stopRecording(camera).catch(() => {});
+    throw e;
+  }
+}
 async function stopRecording(camera) {
   await bridgeRecord(camera, 'stop');
   delete db.rec[camera];
@@ -385,9 +411,52 @@ async function stopRecording(camera) {
 }
 async function stopForgotten() {
   for (const [camera, r] of Object.entries(db.rec)) {
-    if (Date.now() / 1000 - r.since < REC_MAX_SEC) continue;
-    await stopRecording(camera).catch((e) => console.log('no se pudo cortar la grabación de', camera, e.message));
+    if (Date.now() / 1000 - r.since < (r.pending ? 120 : REC_MAX_SEC)) continue;
+    await stopRecording(camera).catch((e) => {
+      console.log('no se pudo cortar la grabación de', camera, e.message);
+      if (r.pending) delete db.rec[camera]; // nunca llegó a grabar: no se insiste para siempre
+    });
   }
+}
+
+// ---------- cámaras de otras casas ----------
+// Las que no tienen conexión directa entran por otro camino (WebRTC), pero el puente lo
+// olvida cada vez que se reinicia y solo lo vuelve a buscar si falla el canal grande. La
+// app pide el chico, así que acá se recuerda cuáles son y se les pide el grande una vez.
+const BRIDGE_RTSP = process.env.BRIDGE_RTSP || 'wyze-bridge:8554';
+db.remote ||= {};
+let bridgeStart = '';
+let nudges = {};
+
+function nudge(camera) {
+  const [host, port] = BRIDGE_RTSP.split(':');
+  return new Promise((done) => {
+    const s = net.connect(Number(port), host, () =>
+      s.write(`DESCRIBE rtsp://${BRIDGE_RTSP}/${camera} RTSP/1.0\r\nCSeq: 1\r\nAccept: application/sdp\r\n\r\n`));
+    s.setTimeout(20000, () => s.destroy());
+    s.on('data', () => s.destroy());
+    s.on('error', () => {});
+    s.on('close', done);
+  });
+}
+async function wakeRemote() {
+  const m = await getJson(`${BRIDGE_API}/metrics`);
+  if (m.bridge?.started_at !== bridgeStart) {
+    bridgeStart = m.bridge?.started_at;
+    nudges = {};
+  }
+  let learned = false;
+  for (const c of m.cameras || []) {
+    if (!CAMERA.test(c.name)) continue;
+    if (c.protocol_forced) {
+      if (!db.remote[c.name]) learned = db.remote[c.name] = true;
+    } else if (db.remote[c.name] && c.protocol === 'tutk' && (nudges[c.name] || 0) < 3) {
+      nudges[c.name] = (nudges[c.name] || 0) + 1;
+      console.log('buscando otro camino para', c.name);
+      await nudge(c.name);
+    }
+  }
+  if (learned) save();
 }
 
 function listClips(allowed) {
@@ -410,7 +479,7 @@ function listClips(allowed) {
   // El último de una cámara que está grabando todavía no se puede abrir.
   const open = new Set();
   for (const c of clips) {
-    if (db.rec[c.camera] && !open.has(c.camera)) {
+    if (db.rec[c.camera] && !db.rec[c.camera].pending && !open.has(c.camera)) {
       open.add(c.camera);
       c.recording = true;
     }
@@ -496,7 +565,7 @@ const routes = async (req, res) => {
 
   if (path === '/grabar' && req.method === 'GET') {
     const active = Object.entries(db.rec)
-      .filter(([c]) => !allowed || allowed.includes(c))
+      .filter(([c, r]) => !r.pending && (!allowed || allowed.includes(c)))
       .map(([camera, r]) => ({ camera, since: r.since }));
     return send(res, 200, { active, maxSeconds: REC_MAX_SEC, clips: listClips(allowed) });
   }
@@ -508,9 +577,8 @@ const routes = async (req, res) => {
       if (body.on) {
         const disk = fs.statfsSync(REC_DIR);
         if (disk.bavail * disk.bsize < REC_MIN_FREE) return send(res, 507, { error: 'Queda poco lugar en el disco del server' });
-        await bridgeRecord(camera, 'start');
-        db.rec[camera] = { since: Math.floor(Date.now() / 1000), by: prof.username };
-        save();
+        if (db.rec[camera]?.pending) return send(res, 409, { error: 'Ya está empezando' });
+        if (!db.rec[camera]) await startRecording(camera, prof.username);
       } else await stopRecording(camera);
     } catch (e) {
       return send(res, 502, { error: `No se pudo ${body.on ? 'empezar' : 'cortar'} la grabación: ${e.message}` });
@@ -615,5 +683,11 @@ setInterval(maybeDailySummary, 60000);
 setInterval(stopForgotten, 30000);
 // Si Frigate se reinicia puede volver con las cámaras encendidas: se corrige solo.
 setInterval(() => applyDetect().catch(() => {}), 30000);
+let waking = false;
+setInterval(() => {
+  if (waking) return;
+  waking = true;
+  wakeRemote().catch(() => {}).finally(() => (waking = false));
+}, Number(process.env.DESPERTAR_MS || 30000));
 stopForgotten();
 poll();

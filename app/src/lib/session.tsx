@@ -1,7 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
-import { login as apiLogin, normalizeServer, type Session } from './frigate';
+import { findServer, login as apiLogin, normalizeServer, type Session } from './frigate';
 
 const KEY = 'vigilancia.session';
 
@@ -21,8 +21,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     SecureStore.getItemAsync(KEY)
-      .then((raw) => {
-        if (raw) setSession(JSON.parse(raw) as Session);
+      .then(async (raw) => {
+        if (!raw) return;
+        const saved = JSON.parse(raw) as Session;
+        const server = await findServer(saved.server);
+        const next = { ...saved, server };
+        setSession(next);
+        if (server !== saved.server) await SecureStore.setItemAsync(KEY, JSON.stringify(next));
       })
       .catch(() => undefined)
       .finally(() => setReady(true));
@@ -36,7 +41,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(
     async (rawServer: string, user: string, password: string) => {
-      const server = normalizeServer(rawServer);
+      const server = await findServer(normalizeServer(rawServer));
       const token = await apiLogin(server, user.trim(), password);
       await save({ server, user: user.trim(), password, token });
     },
